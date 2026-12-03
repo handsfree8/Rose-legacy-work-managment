@@ -25,7 +25,7 @@ export function isValidTwilioSignature(opts: {
 export function isTwilioRecordingUrl(url: string): boolean {
   try {
     const u = new URL(url)
-    return u.protocol === 'https:' && u.hostname === 'api.twilio.com'
+    return u.protocol === 'https:' && u.hostname === 'api.twilio.com' && !u.username && !u.password && !u.port
   } catch {
     return false
   }

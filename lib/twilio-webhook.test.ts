@@ -55,4 +55,8 @@ test('recording url must be https api.twilio.com', () => {
   assert.equal(isTwilioRecordingUrl('https://evil@api.twilio.com.attacker.example/x'), false)
   assert.equal(isTwilioRecordingUrl('not a url'), false)
   assert.equal(isTwilioRecordingUrl(''), false)
+  assert.equal(isTwilioRecordingUrl('https://x@api.twilio.com/a'), false)
+  assert.equal(isTwilioRecordingUrl('https://api.twilio.com:8443/a'), false)
+  assert.equal(isTwilioRecordingUrl('https://API.TWILIO.COM/a'), true)
+  assert.equal(isTwilioRecordingUrl('https://api.twilio.com./a'), false)
 })
