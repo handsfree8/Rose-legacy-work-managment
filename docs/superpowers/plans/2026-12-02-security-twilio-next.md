@@ -52,7 +52,7 @@ const params = {
   From: '+14158675309',
   To: '+18005551212',
 }
-const expected = '0/KCTR6DLpKmkAf8muzZqo1nDgQ='
+const expected = 'RSOYDt4T1cUTdK1PDd93/VVr8B8='
 
 test('computes the Twilio reference signature', () => {
   assert.equal(computeTwilioSignature(url, params, token), expected)
