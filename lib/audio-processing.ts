@@ -1,4 +1,5 @@
 import { getOpenAI } from './openai'
+import { isTwilioRecordingUrl } from './twilio-webhook'
 
 export type MaintenanceAnalysis = {
   title: string
@@ -12,6 +13,10 @@ export type MaintenanceAnalysis = {
 }
 
 export async function transcribeAudioFromUrl(recordingUrl: string) {
+  if (!isTwilioRecordingUrl(recordingUrl)) {
+    throw new Error('Refusing to download non-Twilio recording URL')
+  }
+
   const response = await fetch(recordingUrl, {
     headers: {
       Authorization:

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { verifyTwilioRequest } from '@/lib/twilio-request'
+import { isTwilioRecordingUrl } from '@/lib/twilio-webhook'
 import {
   analyzeMaintenanceTranscript,
   transcribeAudioFromUrl,
@@ -15,6 +17,10 @@ function getSupabase() {
 }
 
 export async function POST(req: NextRequest) {
+  const verified = await verifyTwilioRequest(req)
+  if (!verified.ok) return verified.response
+  const formData = verified.form
+
   try {
     const supabase = getSupabase()
     const { searchParams } = new URL(req.url)
@@ -23,8 +29,6 @@ export async function POST(req: NextRequest) {
     const referenceCode = searchParams.get('referenceCode')
     const callerPhoneParam = searchParams.get('callerPhone') || ''
 
-    const formData = await req.formData()
-
     const from = String(formData.get('From') || '') || callerPhoneParam
     const called = String(formData.get('Called') || '')
     const recordingUrl = String(formData.get('RecordingUrl') || '')
@@ -32,6 +36,11 @@ export async function POST(req: NextRequest) {
     const callSid = String(formData.get('CallSid') || '')
     const recordingStatus = String(formData.get('RecordingStatus') || '')
     const recordingDuration = String(formData.get('RecordingDuration') || '')
+
+    if (recordingUrl && !isTwilioRecordingUrl(recordingUrl)) {
+      console.warn('Rejected non-Twilio RecordingUrl')
+      return NextResponse.json({ error: 'Invalid recording URL' }, { status: 400 })
+    }
 
     console.log('Recording endpoint hit', {
       propertyId,

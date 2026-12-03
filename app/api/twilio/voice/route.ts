@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { verifyTwilioRequest } from '@/lib/twilio-request'
 
 // Lazy-init: SUPABASE_SERVICE_ROLE_KEY is only needed when Twilio actually
 // calls this webhook, not at build time.
@@ -68,10 +69,13 @@ function recordTwiml(baseUrl: string, propertyId: string, referenceCode: string,
 }
 
 export async function POST(req: NextRequest) {
+  const verified = await verifyTwilioRequest(req)
+  if (!verified.ok) return verified.response
+  const formData = verified.form
+
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
   try {
-    const formData = await req.formData()
     const from = String(formData.get('From') || '')
 
     if (from) {
