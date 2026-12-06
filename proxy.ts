@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
+import { isAdminEmail } from '@/lib/admin-emails'
 
 // Paths that must stay reachable WITHOUT an admin login:
 //   /login            — the login page itself
@@ -46,10 +47,19 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl
 
-  if (!user && !isPublicPath(pathname)) {
-    const loginUrl = new URL('/login', request.url)
-    loginUrl.searchParams.set('next', pathname)
-    return NextResponse.redirect(loginUrl)
+  if (!isPublicPath(pathname)) {
+    if (!user) {
+      const loginUrl = new URL('/login', request.url)
+      loginUrl.searchParams.set('next', pathname)
+      return NextResponse.redirect(loginUrl)
+    }
+    // Landlord / technician accounts exist for the mobile app; the web panel
+    // is admin-only.
+    if (!isAdminEmail(user.email)) {
+      const loginUrl = new URL('/login', request.url)
+      loginUrl.searchParams.set('error', 'not_admin')
+      return NextResponse.redirect(loginUrl)
+    }
   }
 
   return response

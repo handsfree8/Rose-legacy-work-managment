@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createBrowserSupabase } from '@/lib/supabase/browser'
 
@@ -15,12 +15,24 @@ export default function LoginPage() {
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const nextPath = searchParams.get('next') || '/'
+  const rawNext = searchParams.get('next')
+  // Only same-site paths: block `//evil.com` and `/\evil.com` open redirects.
+  const nextPath =
+    rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\')
+      ? rawNext
+      : '/'
+  const notAdmin = searchParams.get('error') === 'not_admin'
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+
+  // A signed-in account without panel access was bounced here: end its session
+  // so the next sign-in starts clean.
+  useEffect(() => {
+    if (notAdmin) void createBrowserSupabase().auth.signOut()
+  }, [notAdmin])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -107,8 +119,10 @@ function LoginForm() {
           />
         </label>
 
-        {error && (
-          <p style={{ color: '#c0392b', fontSize: '13px', margin: 0 }}>{error}</p>
+        {(error || notAdmin) && (
+          <p style={{ color: '#c0392b', fontSize: '13px', margin: 0 }}>
+            {error || "This account doesn't have access to the management panel."}
+          </p>
         )}
 
         <button
