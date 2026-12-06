@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireSession } from '@/lib/auth'
 import { supabaseAdmin as supabase } from '@/lib/supabase/admin'
 import { Resend } from 'resend'
+import { escapeHtml } from '@/lib/html'
 
 export type PaymentRow = {
   id: string
@@ -101,9 +102,9 @@ export async function replyToTenant(formData: FormData) {
       </tr>
       <tr>
         <td style="background:#ffffff;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 12px 12px;padding:24px;">
-          <p style="margin:0 0 12px;font-size:14px;color:#374151;">Hi <strong>${tenant.name.split(' ')[0]}</strong>,</p>
-          ${tenant.unit ? `<p style="margin:0 0 8px;font-size:12px;color:#6b7280;">Unit: ${tenant.unit}</p>` : ''}
-          <div style="background:#f3eeff;border:1px solid #ddd6fe;border-radius:10px;padding:14px 16px;font-size:14px;color:#111827;line-height:1.6;margin-bottom:20px;">${body}</div>
+          <p style="margin:0 0 12px;font-size:14px;color:#374151;">Hi <strong>${escapeHtml(tenant.name.split(' ')[0])}</strong>,</p>
+          ${tenant.unit ? `<p style="margin:0 0 8px;font-size:12px;color:#6b7280;">Unit: ${escapeHtml(tenant.unit)}</p>` : ''}
+          <div style="background:#f3eeff;border:1px solid #ddd6fe;border-radius:10px;padding:14px 16px;font-size:14px;color:#111827;line-height:1.6;margin-bottom:20px;">${escapeHtml(body)}</div>
           <a href="${portalUrl}" style="display:inline-block;background:#6b21a8;color:#ffffff;text-decoration:none;border-radius:8px;padding:11px 20px;font-size:13px;font-weight:700;">
             View in My Portal &rarr;
           </a>
@@ -137,8 +138,8 @@ export async function replyToTenant(formData: FormData) {
       </tr>
       <tr>
         <td style="background:#ffffff;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 12px 12px;padding:24px;">
-          <p style="margin:0 0 12px;font-size:14px;color:#374151;">Your message was sent to <strong>${tenant.name}</strong>${tenant.email ? ` (${tenant.email})` : ''}.</p>
-          <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:14px 16px;font-size:14px;color:#111827;line-height:1.6;margin-bottom:8px;">${body}</div>
+          <p style="margin:0 0 12px;font-size:14px;color:#374151;">Your message was sent to <strong>${escapeHtml(tenant.name)}</strong>${tenant.email ? ` (${escapeHtml(tenant.email)})` : ''}.</p>
+          <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:14px 16px;font-size:14px;color:#111827;line-height:1.6;margin-bottom:8px;">${escapeHtml(body)}</div>
           <p style="font-size:11px;color:#9ca3af;margin:16px 0 0;">Rose Legacy Home Solutions · Delivery confirmation</p>
         </td>
       </tr>
@@ -295,13 +296,13 @@ export async function sendWelcomeEmail(
       <div style="font-size:24px;font-weight:800;color:#ffffff;line-height:1.25;">Welcome to your<br>tenant portal &#127968;</div>
     </div>
     <div style="padding:28px;">
-      <p style="font-size:15px;color:#111827;margin:0 0 18px;">Hi <strong>${tenant.name.split(' ')[0]}</strong>,</p>
+      <p style="font-size:15px;color:#111827;margin:0 0 18px;">Hi <strong>${escapeHtml(tenant.name.split(' ')[0])}</strong>,</p>
       <p style="font-size:14px;color:#374151;line-height:1.6;margin:0 0 20px;">
         Your tenant portal is now active. Use it to submit maintenance requests, send messages to your property manager, and check your payment status — anytime, from any device.
       </p>
       <div style="background:#f3eeff;border:1px solid #ddd6fe;border-radius:12px;padding:18px 20px;margin-bottom:24px;">
         <div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#6b21a8;margin-bottom:12px;">Your details</div>
-        ${prop ? `<div style="font-size:13px;color:#374151;margin-bottom:6px;">📍 ${prop.address}${prop.city ? `, ${prop.city}` : ''}${prop.state ? `, ${prop.state}` : ''}${tenant.unit ? ` · ${tenant.unit}` : ''}</div>` : ''}
+        ${prop ? `<div style="font-size:13px;color:#374151;margin-bottom:6px;">📍 ${escapeHtml(prop.address)}${prop.city ? `, ${escapeHtml(prop.city)}` : ''}${prop.state ? `, ${escapeHtml(prop.state)}` : ''}${tenant.unit ? ` · ${escapeHtml(tenant.unit)}` : ''}</div>` : ''}
         <div style="font-size:13px;color:#374151;margin-bottom:6px;">💰 Monthly rent: <strong>${formatted}</strong></div>
         <div style="font-size:13px;color:#374151;">📅 Due on the <strong>${tenant.rent_due_day}${tenant.rent_due_day === 1 ? 'st' : tenant.rent_due_day === 2 ? 'nd' : tenant.rent_due_day === 3 ? 'rd' : 'th'}</strong> of each month</div>
       </div>

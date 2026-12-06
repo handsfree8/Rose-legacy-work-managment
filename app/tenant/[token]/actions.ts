@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { escapeHtml } from '@/lib/html'
 import { Resend } from 'resend'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
@@ -176,13 +177,13 @@ export async function sendTenantMessage(formData: FormData) {
       <tr>
         <td style="background:#2d0e6e;border-radius:12px 12px 0 0;padding:20px 24px;">
           <div style="font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#a78bfa;margin-bottom:6px;">Rose Legacy Home Solutions</div>
-          <div style="font-size:18px;font-weight:800;color:#ffffff;">New message from ${tenant.name}</div>
+          <div style="font-size:18px;font-weight:800;color:#ffffff;">New message from ${escapeHtml(tenant.name)}</div>
         </td>
       </tr>
       <tr>
         <td style="background:#ffffff;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 12px 12px;padding:24px;">
-          ${tenant.unit ? `<p style="margin:0 0 8px;font-size:12px;color:#6b7280;">Unit: ${tenant.unit}</p>` : ''}
-          <div style="background:#f3eeff;border:1px solid #ddd6fe;border-radius:10px;padding:14px 16px;font-size:14px;color:#111827;line-height:1.6;margin-bottom:20px;">${body}</div>
+          ${tenant.unit ? `<p style="margin:0 0 8px;font-size:12px;color:#6b7280;">Unit: ${escapeHtml(tenant.unit)}</p>` : ''}
+          <div style="background:#f3eeff;border:1px solid #ddd6fe;border-radius:10px;padding:14px 16px;font-size:14px;color:#111827;line-height:1.6;margin-bottom:20px;">${escapeHtml(body)}</div>
           <a href="https://rose-legacy-work-management.vercel.app/tenants" style="display:inline-block;background:#6b21a8;color:#ffffff;text-decoration:none;border-radius:8px;padding:11px 20px;font-size:13px;font-weight:700;">
             View in Manager Portal &rarr;
           </a>

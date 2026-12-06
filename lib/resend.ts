@@ -1,4 +1,5 @@
 import { Resend } from 'resend'
+import { escapeHtml } from './html'
 
 export type ReminderPayload = {
   tenantName: string
@@ -36,7 +37,7 @@ export async function sendRentReminder(p: ReminderPayload): Promise<void> {
       <div style="font-size:22px;font-weight:800;color:#fff;">Your rent is due in ${p.daysUntil} ${p.daysUntil === 1 ? 'day' : 'days'}</div>
     </div>
     <div style="padding:28px;">
-      <p style="font-size:15px;color:#111827;margin:0 0 18px;">Hi <strong>${p.tenantName.split(' ')[0]}</strong>,</p>
+      <p style="font-size:15px;color:#111827;margin:0 0 18px;">Hi <strong>${escapeHtml(p.tenantName.split(' ')[0])}</strong>,</p>
       <p style="font-size:14px;color:#374151;line-height:1.6;margin:0 0 20px;">
         Your rent of <strong>${formatted}</strong> for <strong>${monthName} ${p.year}</strong>
         is due on <strong>${monthName} ${p.dueDay}</strong>.
