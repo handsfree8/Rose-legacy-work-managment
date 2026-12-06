@@ -91,7 +91,10 @@ export async function POST(req: NextRequest) {
       }
     }
   } catch (error) {
-    console.error('Voice route phone lookup failed:', error)
+    console.error(
+      'Voice route phone lookup failed:',
+      error instanceof Error ? error.message : 'unknown error'
+    )
   }
 
   return gatherTwiml(baseUrl)

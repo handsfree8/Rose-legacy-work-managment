@@ -106,7 +106,10 @@ export async function POST(req: NextRequest) {
         aiRecommendedAction = analysis.recommended_action
         reportedAddress = analysis.full_address
       } catch (aiError) {
-        console.error('AI processing failed:', aiError)
+        console.error(
+          'AI processing failed:',
+          aiError instanceof Error ? aiError.message : 'unknown error'
+        )
       }
     }
 
@@ -131,7 +134,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, duplicate: true })
       }
 
-      console.error('Error creating call row:', callError)
+      console.error('Error creating call row:', {
+        code: callError.code,
+        message: callError.message,
+      })
       return NextResponse.json({ error: callError.message }, { status: 500 })
     }
 
@@ -171,7 +177,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, duplicate: true })
       }
 
-      console.error('Error creating ticket row:', ticketError)
+      console.error('Error creating ticket row:', {
+        code: ticketError.code,
+        message: ticketError.message,
+      })
       return NextResponse.json({ error: ticketError.message }, { status: 500 })
     }
 
@@ -185,7 +194,10 @@ export async function POST(req: NextRequest) {
       reportedAddress,
     })
   } catch (error) {
-    console.error('Recording route crashed:', error)
+    console.error(
+      'Recording route crashed:',
+      error instanceof Error ? error.message : 'unknown error'
+    )
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

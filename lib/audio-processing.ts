@@ -110,7 +110,7 @@ Transcript:
   try {
     parsed = JSON.parse(cleanedText)
   } catch {
-    throw new Error(`AI response was not valid JSON: ${rawText}`)
+    throw new Error(`AI response was not valid JSON (length ${rawText.length})`)
   }
 
   return {
