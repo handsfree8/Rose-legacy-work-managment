@@ -45,8 +45,6 @@ export async function POST(req: NextRequest) {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
   console.log('Gather received', {
-    digits,
-    from,
     callSid,
     propertyId,
     baseUrl,

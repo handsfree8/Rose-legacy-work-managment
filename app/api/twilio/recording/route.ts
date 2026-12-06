@@ -44,10 +44,6 @@ export async function POST(req: NextRequest) {
 
     console.log('Recording endpoint hit', {
       propertyId,
-      referenceCode,
-      from,
-      called,
-      recordingUrl,
       recordingSid,
       callSid,
       recordingStatus,
@@ -97,7 +93,7 @@ export async function POST(req: NextRequest) {
     if (mp3Url) {
       try {
         transcript = await transcribeAudioFromUrl(mp3Url)
-        console.log('Transcript:', transcript)
+        console.log('Transcript received', { length: transcript.length })
 
         const analysis = await analyzeMaintenanceTranscript(transcript)
 
