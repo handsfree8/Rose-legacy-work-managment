@@ -1,13 +1,16 @@
 import 'server-only'
+import { cache } from 'react'
 import { redirect } from 'next/navigation'
 import type { User } from '@supabase/supabase-js'
 import { createServerSupabase } from '@/lib/supabase/server'
 
 // Call first in every admin Server Action. Server Actions are reachable by
 // direct POST, so page-level guards in proxy.ts are not enough.
-export async function requireSession(): Promise<User> {
+// Wrapped in React's request-scoped cache so pages that call several guarded
+// actions per render (e.g. one per tenant) do a single getUser() round trip.
+export const requireSession = cache(async (): Promise<User> => {
   const supabase = await createServerSupabase()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
   return user
-}
+})
