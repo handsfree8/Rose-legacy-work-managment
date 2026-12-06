@@ -5,6 +5,10 @@ import Anthropic from '@anthropic-ai/sdk'
 let client: Anthropic | null = null
 
 export function getAnthropic(): Anthropic {
-  if (!client) client = new Anthropic()
+  if (!client) {
+    // Called from the Twilio webhook: fail fast so a stalled request can't
+    // outlive the serverless function (the ticket is still created on error).
+    client = new Anthropic({ timeout: 30_000, maxRetries: 1 })
+  }
   return client
 }
