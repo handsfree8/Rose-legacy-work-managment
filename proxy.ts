@@ -5,6 +5,7 @@ import { isAdminEmail } from '@/lib/admin-emails'
 // Paths that must stay reachable WITHOUT an admin login:
 //   /login            — the login page itself
 //   /landlord/*       — landlord portal (secured by its own random token)
+//   /tenant/*         — tenant portal (secured by its own random token)
 //   /api/*            — Twilio webhooks and other machine endpoints
 //   /privacy          — public privacy policy
 const PUBLIC_PREFIXES = ['/login', '/landlord', '/tenant', '/api', '/privacy']
@@ -58,7 +59,14 @@ export async function proxy(request: NextRequest) {
     if (!isAdminEmail(user.email)) {
       const loginUrl = new URL('/login', request.url)
       loginUrl.searchParams.set('error', 'not_admin')
-      return NextResponse.redirect(loginUrl)
+      const redirectResponse = NextResponse.redirect(loginUrl)
+      // Clear this browser's Supabase auth cookies locally. Deliberately NOT a
+      // server-side signOut(): that would revoke the user's refresh tokens on
+      // every device and log them out of the mobile app.
+      for (const { name } of request.cookies.getAll()) {
+        if (name.startsWith('sb-')) redirectResponse.cookies.delete(name)
+      }
+      return redirectResponse
     }
   }
 

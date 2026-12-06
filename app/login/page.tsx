@@ -1,8 +1,15 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { Suspense, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { createBrowserSupabase } from '@/lib/supabase/browser'
+
+// Only same-site paths. Rejects `//host`, backslashes and control characters
+// (URL parsing strips tab/CR/LF, so `/\t/evil.com` would resolve off-site).
+function safeNextPath(raw: string | null): string {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || /[\\\x00-\x1f\x7f]/.test(raw)) return '/'
+  return raw
+}
 
 export default function LoginPage() {
   return (
@@ -13,26 +20,14 @@ export default function LoginPage() {
 }
 
 function LoginForm() {
-  const router = useRouter()
   const searchParams = useSearchParams()
-  const rawNext = searchParams.get('next')
-  // Only same-site paths: block `//evil.com` and `/\evil.com` open redirects.
-  const nextPath =
-    rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\')
-      ? rawNext
-      : '/'
+  const nextPath = safeNextPath(searchParams.get('next'))
   const notAdmin = searchParams.get('error') === 'not_admin'
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-
-  // A signed-in account without panel access was bounced here: end its session
-  // so the next sign-in starts clean.
-  useEffect(() => {
-    if (notAdmin) void createBrowserSupabase().auth.signOut()
-  }, [notAdmin])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -52,8 +47,7 @@ function LoginForm() {
     }
 
     // Cookies are now set; navigate to the originally requested page.
-    router.replace(nextPath)
-    router.refresh()
+    window.location.assign(nextPath)
   }
 
   return (
