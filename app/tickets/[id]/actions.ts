@@ -3,9 +3,11 @@
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 
+import { requireSession } from '@/lib/auth'
 import { supabaseAdmin as supabase } from '@/lib/supabase/admin'
 
 export async function markTicketCompleted(formData: FormData) {
+  await requireSession()
   const ticketId = String(formData.get('ticket_id') || '')
   const propertyId = String(formData.get('property_id') || '')
 
@@ -28,6 +30,7 @@ export async function markTicketCompleted(formData: FormData) {
 }
 
 export async function toggleConsolidatedInvoiceStatus(formData: FormData) {
+  await requireSession()
   const consolidatedId = String(formData.get('consolidated_id') || '')
   const ticketId = String(formData.get('ticket_id') || '')
   const currentStatus = String(formData.get('current_status') || '')
@@ -47,6 +50,7 @@ export async function toggleConsolidatedInvoiceStatus(formData: FormData) {
 }
 
 export async function toggleInvoicePaymentStatus(formData: FormData) {
+  await requireSession()
   const invoiceId = String(formData.get('invoice_id') || '')
   const ticketId = String(formData.get('ticket_id') || '')
   const currentStatus = String(formData.get('current_status') || '')
@@ -70,6 +74,7 @@ export async function toggleInvoicePaymentStatus(formData: FormData) {
 }
 
 export async function createEstimate(formData: FormData) {
+  await requireSession()
   const ticketId = String(formData.get('ticket_id') || '')
   const propertyId = String(formData.get('property_id') || '')
   const description = String(formData.get('description') || '').trim()
@@ -94,6 +99,7 @@ export async function createEstimate(formData: FormData) {
 }
 
 export async function deleteEstimate(formData: FormData) {
+  await requireSession()
   const estimateId = String(formData.get('estimate_id') || '')
   const ticketId = String(formData.get('ticket_id') || '')
 

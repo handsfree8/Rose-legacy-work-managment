@@ -1,5 +1,6 @@
 'use server'
 
+import { requireSession } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
 // Uploads to Supabase Storage and writes rows server-side with the service-role
@@ -11,6 +12,7 @@ const BUCKET = 'property_images'
 export async function uploadPropertyImage(
   formData: FormData
 ): Promise<{ url?: string; error?: string }> {
+  await requireSession()
   const file = formData.get('file')
   if (!(file instanceof File) || file.size === 0) {
     return { error: 'No file provided.' }
@@ -32,6 +34,7 @@ export async function uploadPropertyImage(
 export async function uploadTicketPhoto(
   formData: FormData
 ): Promise<{ error?: string }> {
+  await requireSession()
   const file = formData.get('file')
   const ticketId = String(formData.get('ticket_id') || '')
   const photoType = String(formData.get('photo_type') || '')
@@ -66,6 +69,7 @@ export async function uploadTicketPhoto(
 export async function deleteTicketPhoto(
   photoId: string
 ): Promise<{ error?: string }> {
+  await requireSession()
   if (!photoId) return { error: 'Missing photo id.' }
   const { error } = await supabaseAdmin.from('ticket_photos').delete().eq('id', photoId)
   if (error) return { error: error.message }

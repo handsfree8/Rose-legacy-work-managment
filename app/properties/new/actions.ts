@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
+import { requireSession } from '@/lib/auth'
 import { supabaseAdmin as supabase } from '@/lib/supabase/admin'
 
 async function generateUniqueCallCode(): Promise<string> {
@@ -21,6 +22,7 @@ async function generateUniqueCallCode(): Promise<string> {
 }
 
 export async function createProperty(formData: FormData) {
+  await requireSession()
   const name = formData.get('name')?.toString().trim() || ''
   const address = formData.get('address')?.toString().trim() || ''
   const city = formData.get('city')?.toString().trim() || ''

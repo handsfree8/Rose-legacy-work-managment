@@ -2,9 +2,11 @@
 
 import { redirect } from 'next/navigation'
 
+import { requireSession } from '@/lib/auth'
 import { supabaseAdmin as supabase } from '@/lib/supabase/admin'
 
 export async function createTicket(formData: FormData) {
+  await requireSession()
   const propertyId = String(formData.get('property_id') || '')
   const title = String(formData.get('title') || '')
   const unitNumber = String(formData.get('unit_number') || '')

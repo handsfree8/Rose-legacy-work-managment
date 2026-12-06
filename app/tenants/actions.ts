@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { requireSession } from '@/lib/auth'
 import { supabaseAdmin as supabase } from '@/lib/supabase/admin'
 import { Resend } from 'resend'
 
@@ -29,6 +30,7 @@ export type TenantSummaryRow = {
 }
 
 export async function markMessagesRead(tenantId: string) {
+  await requireSession()
   await supabase
     .from('tenant_messages')
     .update({ read_at: new Date().toISOString() })
@@ -47,6 +49,7 @@ export type MessageRow = {
 }
 
 export async function fetchTenantMessages(tenantId: string): Promise<MessageRow[]> {
+  await requireSession()
   const { data } = await supabase
     .from('tenant_messages')
     .select('id, sender, body, read_at, created_at')
@@ -56,6 +59,7 @@ export async function fetchTenantMessages(tenantId: string): Promise<MessageRow[
 }
 
 export async function replyToTenant(formData: FormData) {
+  await requireSession()
   const tenant_id = String(formData.get('tenant_id') || '').trim()
   const body = String(formData.get('body') || '').trim()
 
@@ -148,12 +152,10 @@ export async function replyToTenant(formData: FormData) {
   revalidatePath('/tenants')
 }
 
-// Placeholder — link copying is handled client-side
-export async function copyTenantLink() {}
-
 export async function recordPayment(
   formData: FormData
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireSession()
   const tenantId = formData.get('tenant_id')?.toString() || ''
   const year = parseInt(formData.get('period_year')?.toString() || '0')
   const month = parseInt(formData.get('period_month')?.toString() || '0')
@@ -193,6 +195,7 @@ export async function recordPayment(
 }
 
 export async function getPaymentHistory(tenantId: string): Promise<PaymentRow[]> {
+  await requireSession()
   const { data } = await supabase
     .from('rent_payments')
     .select('id,period_year,period_month,amount,method,paid_at,status')
@@ -204,6 +207,7 @@ export async function getPaymentHistory(tenantId: string): Promise<PaymentRow[]>
 }
 
 export async function getCurrentMonthSummary(): Promise<TenantSummaryRow[]> {
+  await requireSession()
   const now = new Date()
   const year = now.getFullYear()
   const month = now.getMonth() + 1
@@ -244,6 +248,7 @@ export async function getCurrentMonthSummary(): Promise<TenantSummaryRow[]> {
 }
 
 export async function resolveTicket(ticketId: string): Promise<void> {
+  await requireSession()
   await supabase
     .from('tickets')
     .update({ status: 'completed' })
@@ -254,6 +259,7 @@ export async function resolveTicket(ticketId: string): Promise<void> {
 export async function sendWelcomeEmail(
   formData: FormData
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireSession()
   const tenantId = formData.get('tenant_id')?.toString() || ''
   if (!tenantId) return { ok: false, error: 'Missing tenant.' }
 

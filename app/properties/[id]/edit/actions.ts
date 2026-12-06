@@ -3,9 +3,11 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
+import { requireSession } from '@/lib/auth'
 import { supabaseAdmin as supabase } from '@/lib/supabase/admin'
 
 export async function updateProperty(formData: FormData) {
+  await requireSession()
   const id = formData.get('id')?.toString() || ''
   const name = formData.get('name')?.toString().trim() || ''
   const address = formData.get('address')?.toString().trim() || ''
@@ -38,6 +40,7 @@ export async function updateProperty(formData: FormData) {
 }
 
 export async function deleteProperty(formData: FormData) {
+  await requireSession()
   const id = formData.get('id')?.toString() || ''
 
   // Detach invoices (kept for accounting), then remove dependents that

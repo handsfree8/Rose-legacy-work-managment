@@ -2,9 +2,11 @@
 
 import { redirect } from 'next/navigation'
 
+import { requireSession } from '@/lib/auth'
 import { supabaseAdmin as supabase } from '@/lib/supabase/admin'
 
 export async function updateTicket(formData: FormData) {
+  await requireSession()
   const ticketId = String(formData.get('ticket_id') || '')
   const propertyId = String(formData.get('property_id') || '')
   const title = String(formData.get('title') || '')
@@ -54,6 +56,7 @@ export async function updateTicket(formData: FormData) {
 }
 
 export async function deleteTicket(formData: FormData) {
+  await requireSession()
   const ticketId = String(formData.get('ticket_id') || '')
   const propertyId = String(formData.get('property_id') || '')
 

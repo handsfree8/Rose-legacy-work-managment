@@ -2,6 +2,7 @@
 
 import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
+import { requireSession } from '@/lib/auth'
 import { supabaseAdmin as supabase } from '@/lib/supabase/admin'
 
 export type CreateUserResult = { ok: true } | { ok: true; portalUrl: string } | { ok: false; error: string }
@@ -22,6 +23,7 @@ async function rollbackGroup(accessGroupId: string) {
 }
 
 export async function createAppUser(formData: FormData): Promise<CreateUserResult> {
+  await requireSession()
   const email = formData.get('email')?.toString().trim().toLowerCase() || ''
   const password = formData.get('password')?.toString() || ''
   const role = formData.get('role')?.toString() || ''
@@ -122,6 +124,7 @@ export async function createAppUser(formData: FormData): Promise<CreateUserResul
 }
 
 export async function deleteAppUser(formData: FormData): Promise<void> {
+  await requireSession()
   const userId = formData.get('user_id')?.toString() || ''
   if (!userId) return
 
