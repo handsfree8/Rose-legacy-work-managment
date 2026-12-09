@@ -1,4 +1,5 @@
 import { headers } from 'next/headers'
+import { Instrument_Sans } from 'next/font/google'
 import LandlordTicketCard from './LandlordTicketCard'
 import ConsolidatedPaymentBanner from './ConsolidatedPaymentBanner'
 import SingleInvoicePaymentBanner from './SingleInvoicePaymentBanner'
@@ -7,6 +8,8 @@ import StandaloneEstimateCard from './StandaloneEstimateCard'
 
 import { supabaseAdmin as supabase } from '@/lib/supabase/admin'
 import LandlordMobileTabs from './LandlordMobileTabs'
+
+const instrument = Instrument_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700'] })
 
 type LandlordPageProps = {
   params: Promise<{ token: string }>
@@ -195,490 +198,397 @@ export default async function LandlordPortalPage({ params }: LandlordPageProps) 
   const activeTickets = sortedTickets.filter(t => !DONE.has((t.status || '').toLowerCase()))
   const completedTickets = sortedTickets.filter(t => DONE.has((t.status || '').toLowerCase()))
 
+  const pendingInvoicesAll = [
+    ...(standaloneInvoices || []).filter(i => i.payment_status === 'pending' || i.payment_status === 'overdue'),
+    ...standaloneUnpaid,
+    ...pendingConsolidated,
+  ]
+  const balanceDue = pendingInvoicesAll.reduce((sum, i) => sum + Number(i.total || 0), 0)
+  const pendingCount = pendingInvoicesAll.length
+  const paidDates = [
+    ...paidHistoryItems.map(i => i.date),
+    ...paidConsolidated.map(c => c.invoice_date as string | null),
+  ].filter((d): d is string => !!d)
+  const lastPaidDate = paidDates.length ? paidDates.reduce((a, b) => (a > b ? a : b)) : null
+  const fmtMoney = (n: number) =>
+    `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const fmtShort = (d: string) =>
+    new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const updatedOn = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  const hasPaidHistory = paidHistoryItems.length > 0 || paidConsolidated.length > 0
+
+  const stats: { label: string; value: string; note: string; noteColor: string }[] = [
+    {
+      label: 'Balance due',
+      value: fmtMoney(balanceDue),
+      note: pendingCount > 0
+        ? `${pendingCount} ${pendingCount === 1 ? 'invoice' : 'invoices'} awaiting payment`
+        : 'All invoices paid',
+      noteColor: pendingCount > 0 ? '#8A5100' : '#1C6B43',
+    },
+    {
+      label: 'Open work orders',
+      value: String(activeCount),
+      note: activeCount === 0 ? 'Nothing in progress' : `${activeCount} in progress`,
+      noteColor: '#6B6578',
+    },
+    { label: 'Completed', value: String(completedCount), note: 'This property', noteColor: '#6B6578' },
+    {
+      label: 'Last payment',
+      value: lastPaidDate ? fmtShort(lastPaidDate) : '—',
+      note: lastPaidDate ? fmtDate(lastPaidDate) : 'No payments yet',
+      noteColor: '#6B6578',
+    },
+  ]
+
+  const card: React.CSSProperties = {
+    background: '#fff', border: '1px solid #E6E3EC', borderRadius: '12px',
+  }
+  const h2: React.CSSProperties = { margin: 0, fontSize: '18px', fontWeight: 600, color: '#1C1726' }
+  const groupLabel: React.CSSProperties = {
+    padding: '10px 20px', background: '#FAF9FB', borderTop: '1px solid #ECE9F1', borderBottom: '1px solid #ECE9F1',
+    fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#6B6578',
+  }
+  const histRow = (key: string, title: string, invoiceNumber: string | null, date: string | null) => (
+    <div key={key} className="lp-hist">
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: '14px', color: '#1C1726', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {title}
+        </div>
+        <div style={{ fontSize: '12px', color: '#6B6578', marginTop: '2px' }}>
+          {invoiceNumber ? `Inv ${invoiceNumber}` : '—'}
+          {date ? ` · ${fmtDate(date)}` : ''}
+        </div>
+      </div>
+      <span style={{ fontSize: '13px', fontWeight: 600, color: '#1C6B43', flexShrink: 0 }}>Paid</span>
+    </div>
+  )
+
   return (
-    <main style={{ background: 'var(--bg)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <main
+      className={instrument.className}
+      style={{ background: '#F6F5F8', minHeight: '100vh', color: '#3D3748', fontVariantNumeric: 'tabular-nums' }}
+    >
       <style>{`
         @media print {
-          .no-print { display: none !important; }
-          .lp-shell { flex-direction: column !important; }
-          .lp-sidebar, .lp-action { display: none !important; }
+          .no-print, .lp-tab-bar, .lp-aside { display: none !important; }
+          .lp-body { display: block !important; }
+          .lp-main { max-width: none !important; }
         }
 
-        /* ── Layout shell ── */
-        .lp-shell {
-          display: flex;
-          flex: 1;
-          align-items: stretch;
-          min-height: 0;
+        .lp-top-inner, .lp-band-inner, .lp-wrap {
+          max-width: 1200px;
+          margin: 0 auto;
         }
-
-        /* ── Sidebar ── */
-        .lp-sidebar {
-          width: 210px;
-          flex-shrink: 0;
-          background: #4a2080;
-          display: flex;
-          flex-direction: column;
-          position: sticky;
-          top: 0;
-          height: 100vh;
-          overflow-y: auto;
-        }
-
-        /* ── Feed (center) ── */
-        .lp-feed {
-          flex: 1;
-          min-width: 0;
-          padding: 24px 20px;
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-          overflow-y: auto;
-        }
-
-        /* ── Action panel (right) ── */
-        .lp-action {
-          width: 360px;
-          flex-shrink: 0;
-          border-left: 1px solid var(--border);
-          background: var(--card, #fff);
-          padding: 20px;
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-          position: sticky;
-          top: 0;
-          height: 100vh;
-          overflow-y: auto;
-        }
-
-        /* ── Section headers ── */
-        .lp-sec {
+        .lp-top-inner {
+          padding: 0 32px;
+          height: 72px;
           display: flex;
           align-items: center;
-          gap: 8px;
-          font-size: 11px;
-          font-weight: 800;
-          text-transform: uppercase;
-          letter-spacing: 0.08em;
-          color: var(--text-muted, #7a756c);
-          margin: 4px 0 8px;
+          justify-content: space-between;
+          gap: 16px;
         }
-        .lp-sec::after {
-          content: '';
-          flex: 1;
-          height: 1px;
-          background: var(--border, #e3e0da);
+        .lp-band-inner {
+          padding: 36px 32px 40px;
+          display: flex;
+          flex-wrap: wrap;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: 16px;
         }
-        .lp-badge {
+        .lp-h1 {
+          margin: 0;
+          font-size: 40px;
+          font-weight: 600;
+          letter-spacing: -0.02em;
+          line-height: 1.1;
+          color: #fff;
+        }
+        .lp-wrap { --lp-pad: 32px; padding: 28px var(--lp-pad) 64px; }
+
+        .lp-body {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 28px 24px;
+          align-items: flex-start;
+        }
+        .lp-stats {
+          flex: 0 0 100%;
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 16px;
+        }
+        .lp-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
+        .lp-aside { flex: 1 1 340px; max-width: 400px; display: flex; flex-direction: column; gap: 24px; }
+        .lp-tab-section { display: contents; }
+        .lp-tab-bar { display: none; }
+
+        .lp-btn {
           display: inline-flex;
           align-items: center;
-          font-size: 10px;
-          font-weight: 700;
-          padding: 2px 8px;
-          border-radius: 99px;
+          gap: 8px;
+          height: 36px;
+          padding: 0 12px;
+          border-radius: 10px;
+          border: 1px solid #D8D3E0;
+          background: #fff;
+          color: #1C1726;
+          font: inherit;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
           white-space: nowrap;
         }
+        .lp-btn:hover { background: #FAF9FB; }
+        .lp-btn:focus-visible, .lp-tab-btn:focus-visible, .lp-phone:focus-visible {
+          outline: 2px solid #4A2080;
+          outline-offset: 2px;
+        }
+        .lp-phone { font-size: 14px; color: #6B6578; text-decoration: none; border-radius: 4px; }
+        .lp-phone:hover { color: #1C1726; }
 
-        /* ── History rows ── */
         .lp-hist {
           display: flex;
           align-items: center;
-          gap: 10px;
-          padding: 10px 0;
-          border-bottom: 1px solid var(--border, #e3e0da);
+          gap: 12px;
+          padding: 12px 0;
+          border-bottom: 1px solid #F0EEF3;
         }
         .lp-hist:last-child { border-bottom: none; }
 
-        /* ── All-clear ── */
-        .lp-ok {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          background: #ebf7ef;
-          border: 1px solid rgba(30,142,62,.18);
-          border-radius: 10px;
-          padding: 12px 14px;
-          font-size: 13px;
-          color: #1e8e3e;
-          font-weight: 600;
-        }
-
-        /* ── Mobile tab bar ── */
-        .lp-tab-bar {
-          display: none;
-        }
-        .lp-tab-section {
-          display: contents;
-        }
-
-        /* ── Tablet: sidebar becomes top strip, action panel full-width below feed ── */
         @media (max-width: 960px) {
-          .lp-shell { flex-direction: column; }
-          .lp-sidebar {
-            width: 100%;
-            height: auto;
-            position: static;
-            flex-direction: row;
-            padding: 12px 16px;
-            gap: 0;
-            overflow-x: auto;
-          }
-          .lp-sidebar-items { flex-direction: row !important; }
-          .lp-sidebar-item {
-            border-bottom: none !important;
-            border-right: 1px solid rgba(255,255,255,.12) !important;
-            padding: 6px 20px !important;
-            flex: 1;
-          }
-          .lp-sidebar-item:last-child { border-right: none !important; }
-          .lp-sidebar-val { font-size: 22px !important; }
-          .lp-sidebar-btns {
-            flex-direction: row !important;
-            border-top: none !important;
-            padding-top: 0 !important;
-            border-left: 1px solid rgba(255,255,255,.12);
-            padding-left: 16px !important;
-            padding: 6px 0 6px 16px !important;
-            flex-shrink: 0;
-          }
-          .lp-action {
-            width: 100%;
-            height: auto;
-            position: static;
-            border-left: none;
-            border-top: 1px solid var(--border, #e3e0da);
-          }
-          .lp-feed { overflow-y: visible; }
+          .lp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .lp-body { display: block; }
+          .lp-main, .lp-aside { max-width: none; width: 100%; }
+          .lp-tab-section { display: block; }
+          .lp-tab-section[data-active="false"] { display: none; }
           .lp-tab-bar {
             display: flex;
-            background: #3a1870;
-            border-bottom: 1px solid rgba(255,255,255,.12);
+            background: #fff;
+            border-bottom: 1px solid #E6E3EC;
             position: sticky;
             top: 0;
             z-index: 10;
             overflow-x: auto;
+            margin: -28px calc(var(--lp-pad) * -1) 20px;
           }
           .lp-tab-btn {
             flex: 1;
-            padding: 12px 8px;
+            min-height: 44px;
+            padding: 0 12px;
             background: none;
             border: none;
-            color: rgba(255,255,255,.55);
-            font-size: 13px;
+            border-bottom: 2px solid transparent;
+            color: #6B6578;
+            font: inherit;
+            font-size: 14px;
             font-weight: 600;
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
             gap: 6px;
-            border-bottom: 2px solid transparent;
-            transition: color .15s, border-color .15s;
             white-space: nowrap;
           }
-          .lp-tab-active {
-            color: #fff;
-            border-bottom-color: #a78bfa;
-          }
+          .lp-tab-active { color: #1C1726; border-bottom-color: #4A2080; }
           .lp-tab-badge {
-            background: #a78bfa;
+            background: #4A2080;
             color: #fff;
-            font-size: 10px;
-            font-weight: 800;
-            border-radius: 99px;
+            font-size: 11px;
+            font-weight: 600;
+            border-radius: 999px;
             padding: 1px 6px;
             min-width: 16px;
             text-align: center;
           }
-          .lp-tab-section {
-            display: block;
-          }
-          .lp-tab-section[data-active="false"] {
-            display: none;
-          }
         }
 
-        /* ── Mobile ── */
         @media (max-width: 600px) {
-          .lp-header-right { display: none !important; }
-          .lp-header-name { font-size: 22px !important; }
-          .lp-sidebar-item { padding: 6px 12px !important; }
+          .lp-top-inner { padding: 0 20px; }
+          .lp-phone-text { display: none; }
+          .lp-btn { min-height: 44px; min-width: 44px; justify-content: center; padding: 0 12px; }
+          .lp-btn-label { display: none; }
+          .lp-band-inner { padding: 24px 20px 28px; }
+          .lp-h1 { font-size: 28px; }
+          .lp-wrap { --lp-pad: 20px; padding-top: 20px; }
+          .lp-tab-bar { margin-top: -20px; }
         }
       `}</style>
 
-      {/* ══ HEADER ══ */}
-      <div style={{
-        background: 'linear-gradient(145deg, #3a1870 0%, #5828a8 55%, #6e3ec0 100%)',
-        color: '#fff',
-        display: 'grid',
-        gridTemplateColumns: '1fr auto',
-      }}>
-        {/* Left */}
-        <div style={{ padding: '28px 32px' }}>
-          <div style={{
-            fontSize: '10px', fontWeight: 700, letterSpacing: '0.12em',
-            textTransform: 'uppercase', opacity: 0.6, marginBottom: '10px',
-          }}>
-            Rose Legacy Home Solutions · Property Report
+      {/* Top bar */}
+      <header style={{ background: '#fff', borderBottom: '1px solid #E6E3EC' }}>
+        <div className="lp-top-inner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+            <img src="/logo.png" alt="Rose Legacy Home Solutions" width={40} height={40} style={{ borderRadius: '10px', flexShrink: 0 }} />
+            <span style={{ fontSize: '17px', fontWeight: 600, color: '#1C1726' }}>Rose Legacy Home Solutions</span>
+            <span aria-hidden="true" style={{ width: '1px', height: '22px', background: '#E6E3EC' }} />
+            <span style={{ fontSize: '15px', color: '#6B6578', whiteSpace: 'nowrap' }}>Owner portal</span>
           </div>
+          <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <a className="lp-phone" href="tel:8162984828" aria-label="Call (816) 298-4828">
+              <span className="lp-phone-text">Questions? (816) 298-4828</span>
+            </a>
+            <LandlordActions portalUrl={portalUrl} propertyName={property.name} />
+          </div>
+        </div>
+      </header>
+
+      {/* Header band */}
+      <div style={{ background: '#2E1257', color: '#fff' }}>
+        <div className="lp-band-inner">
           <div style={{ display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap' }}>
             {property.photo_url && (
               <img
                 src={`${property.photo_url}?width=300`}
                 alt={property.name}
-                style={{
-                  width: '72px', height: '72px', borderRadius: '14px',
-                  objectFit: 'cover', border: '2.5px solid rgba(255,255,255,.3)',
-                  flexShrink: 0,
-                }}
+                width={64}
+                height={64}
+                style={{ width: '64px', height: '64px', borderRadius: '12px', objectFit: 'cover', border: '1px solid rgba(255,255,255,.25)', flexShrink: 0 }}
               />
             )}
             <div>
-              <h1 className="lp-header-name" style={{
-                margin: '0 0 6px', fontSize: '32px', fontWeight: 800,
-                color: '#fff', lineHeight: 1.1, letterSpacing: '-0.3px',
-              }}>
-                {property.name}
-              </h1>
-              <p style={{ margin: 0, color: 'rgba(255,255,255,.75)', fontSize: '14px' }}>
+              <div style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#CDBDEB', marginBottom: '8px' }}>
+                Property report
+              </div>
+              <h1 className="lp-h1">{property.name}</h1>
+              <p style={{ margin: '8px 0 0', fontSize: '16px', color: 'rgba(255,255,255,.78)' }}>
                 {[property.address, property.city, property.state].filter(Boolean).join(', ')}
               </p>
             </div>
           </div>
-        </div>
-
-        {/* Right: stats in header */}
-        <div className="lp-header-right" style={{
-          background: 'rgba(0,0,0,.18)',
-          borderLeft: '1px solid rgba(255,255,255,.12)',
-          padding: '28px 32px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'flex-end',
-          gap: '6px',
-        }}>
-          <div style={{ display: 'flex', gap: '28px' }}>
-            {[
-              { val: allTickets.length, lbl: 'Work Orders', color: '#fff' },
-              { val: activeCount, lbl: 'In Progress', color: '#ffb87a' },
-              { val: completedCount, lbl: 'Completed', color: '#7ee8a2' },
-            ].map(s => (
-              <div key={s.lbl} style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: '28px', fontWeight: 800, color: s.color, lineHeight: 1 }}>{s.val}</div>
-                <div style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '0.07em', textTransform: 'uppercase', opacity: 0.6, marginTop: '4px' }}>{s.lbl}</div>
-              </div>
-            ))}
-          </div>
+          <div style={{ fontSize: '13px', color: 'rgba(255,255,255,.7)' }}>Updated {updatedOn}</div>
         </div>
       </div>
 
-      {/* ══ SHELL with mobile tabs ══ */}
-      <div className="lp-shell">
-        <LandlordMobileTabs
-          activeCount={activeCount}
-          hasAnyPending={hasAnyPending}
-          overview={
-        <div className="lp-sidebar no-print">
-          <div className="lp-sidebar-items" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
-            {[
-              { dot: 'rgba(255,255,255,.35)', val: allTickets.length, color: '#fff', lbl: 'Work Orders', note: 'This property' },
-              { dot: '#ffb87a', val: activeCount, color: '#ffb87a', lbl: 'In Progress', note: activeCount === 1 ? '1 active order' : `${activeCount} active` },
-              { dot: '#7ee8a2', val: completedCount, color: '#7ee8a2', lbl: 'Completed', note: 'Invoiced' },
-            ].map(s => (
-              <div
-                key={s.lbl}
-                className="lp-sidebar-item"
-                style={{
-                  padding: '20px',
-                  borderBottom: '1px solid rgba(255,255,255,.10)',
-                  color: '#fff',
-                  flexShrink: 0,
-                }}
-              >
-                <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: s.dot, marginBottom: '10px' }} />
-                <div className="lp-sidebar-val" style={{ fontSize: '30px', fontWeight: 800, lineHeight: 1, color: s.color }}>{s.val}</div>
-                <div style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.6, marginTop: '5px' }}>{s.lbl}</div>
-                <div style={{ fontSize: '11px', opacity: 0.45, marginTop: '3px' }}>{s.note}</div>
-              </div>
-            ))}
-          </div>
-          <div
-            className="lp-sidebar-btns"
-            style={{ display: 'flex', flexDirection: 'column', gap: '6px', padding: '16px', borderTop: '1px solid rgba(255,255,255,.12)' }}
-          >
-            <LandlordActions portalUrl={portalUrl} propertyName={property.name} />
-          </div>
-        </div>
-
-        }
-          workOrders={
-        <div className="lp-feed">
-
-          {standaloneEstimates && standaloneEstimates.length > 0 && (
-            <div style={{ marginBottom: '4px' }}>
-              <div className="lp-sec">
-                Pending Estimates
-                <span className="lp-badge" style={{ background: '#efe9f8', color: '#4a2080' }}>
-                  {standaloneEstimates.filter(e => e.status === 'pending').length || standaloneEstimates.length}
-                </span>
-              </div>
-              <div style={{ display: 'grid', gap: '12px' }}>
-                {standaloneEstimates.map((est) => (
-                  <StandaloneEstimateCard key={est.id} estimate={est} token={token} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {(!tickets || tickets.length === 0) && (
-            <div style={{
-              background: 'var(--card, #fff)', border: '1px solid var(--border)', borderRadius: '12px',
-              padding: '32px', textAlign: 'center', color: 'var(--text-muted)',
-            }}>
-              No work orders yet for this property.
-            </div>
-          )}
-
-          {activeTickets.length > 0 && (
-            <>
-              <div className="lp-sec">
-                In Progress
-                <span className="lp-badge" style={{ background: '#fdf1ea', color: '#c9622a' }}>
-                  {activeTickets.length}
-                </span>
-              </div>
-              <div style={{ display: 'grid', gap: '12px', marginBottom: '8px' }}>
-                {activeTickets.map(renderTicket)}
-              </div>
-            </>
-          )}
-
-          {completedTickets.length > 0 && (
-            <>
-              <div className="lp-sec">
-                Completed
-                <span className="lp-badge" style={{ background: '#ebf7ef', color: '#1e8e3e' }}>
-                  {completedTickets.length}
-                </span>
-              </div>
-              <div style={{ display: 'grid', gap: '12px' }}>
-                {completedTickets.map(renderTicket)}
-              </div>
-            </>
-          )}
-        </div>
-
-        }
-          payments={
-        <div className="lp-action no-print">
-
-          {/* Pending payments */}
-          {hasAnyPending ? (
-            <>
-              <div className="lp-sec" style={{ marginTop: 0 }}>Action Required</div>
-
-              {(standaloneInvoices || []).filter(i => i.payment_status === 'pending' || i.payment_status === 'overdue').map(inv => (
-                <SingleInvoicePaymentBanner
-                  key={inv.id}
-                  invoiceId={inv.id}
-                  invoiceNumber={inv.invoice_number}
-                  invoiceDate={inv.invoice_date}
-                  total={Number(inv.total)}
-                  paymentStatus={inv.payment_status}
-                  paymentLink={inv.payment_link}
-                  workOrderTitle={inv.client_name || 'Service Invoice'}
-                  items={(itemsByInvoice.get(inv.id) || []).map(it => ({ id: it.id, description: it.description, line_total: it.line_total }))}
-                  token={token}
-                />
-              ))}
-
-              <ConsolidatedPaymentBanner
-                consolidatedInvoices={pendingConsolidated}
-                originalInvoices={(invoices || []).filter(inv => inv.consolidated_into)}
-                tickets={(tickets || []).map(t => ({ id: t.id, title: t.title, unit_number: t.unit_number }))}
-                propertyName={property.name}
-                token={token}
-              />
-
-              {standaloneUnpaid.map((inv) => (
-                <SingleInvoicePaymentBanner
-                  key={inv.id}
-                  invoiceId={inv.id}
-                  invoiceNumber={inv.invoice_number}
-                  invoiceDate={inv.invoice_date}
-                  total={Number(inv.total)}
-                  paymentStatus={inv.payment_status}
-                  paymentLink={inv.payment_link}
-                  workOrderTitle={(inv.ticket_id && ticketTitleById.get(inv.ticket_id)) || 'Work order'}
-                  items={(itemsByInvoice.get(inv.id) || []).map((it) => ({ id: it.id, description: it.description, line_total: it.line_total }))}
-                  token={token}
-                />
-              ))}
-            </>
-          ) : (
-            <div className="lp-ok">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <polyline points="20 6 9 17 4 12"/>
-              </svg>
-              All invoices are up to date
-            </div>
-          )}
-
-          {/* Divider */}
-          {(paidHistoryItems.length > 0 || paidConsolidated.length > 0) && (
-            <div style={{ height: '1px', background: 'var(--border, #e3e0da)', margin: '2px 0' }} />
-          )}
-
-          {/* Payment history — compact rows, no amounts */}
-          {paidHistoryItems.length > 0 && (
-            <>
-              <div className="lp-sec" style={{ marginTop: 0 }}>Payment History</div>
-              <div>
-                {paidHistoryItems.map((item) => (
-                  <div key={item.id} className="lp-hist">
-                    <div style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#1e8e3e', flexShrink: 0 }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {item.title}
-                      </div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                        {item.invoiceNumber ? `Inv ${item.invoiceNumber}` : '—'}
-                        {item.date ? ` · ${fmtDate(item.date)}` : ''}
-                      </div>
-                    </div>
-                    <span style={{
-                      fontSize: '10px', fontWeight: 700, padding: '3px 9px',
-                      borderRadius: '99px', background: '#ebf7ef', color: '#1e8e3e',
-                      flexShrink: 0, whiteSpace: 'nowrap',
-                    }}>
-                      ✓ Paid
-                    </span>
+      {/* Body */}
+      <div className="lp-wrap">
+        <div className="lp-body">
+          <LandlordMobileTabs
+            activeCount={activeCount}
+            hasAnyPending={hasAnyPending}
+            overview={
+              <div className="lp-stats">
+                {stats.map(s => (
+                  <div key={s.label} style={{ ...card, padding: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ fontSize: '13px', color: '#6B6578' }}>{s.label}</div>
+                    <div style={{ fontSize: '28px', fontWeight: 600, color: '#1C1726', lineHeight: 1.1 }}>{s.value}</div>
+                    <div style={{ fontSize: '13px', color: s.noteColor }}>{s.note}</div>
                   </div>
                 ))}
               </div>
-            </>
-          )}
+            }
+            workOrders={
+              <div className="lp-main">
+                {standaloneEstimates && standaloneEstimates.length > 0 && (
+                  <section style={{ ...card, padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    <h2 style={h2}>Estimates awaiting your review</h2>
+                    <div style={{ display: 'grid', gap: '12px' }}>
+                      {standaloneEstimates.map((est) => (
+                        <StandaloneEstimateCard key={est.id} estimate={est} token={token} />
+                      ))}
+                    </div>
+                  </section>
+                )}
 
-          {paidConsolidated.map(c => (
-            <div key={c.id} className="lp-hist">
-              <div style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#1e8e3e', flexShrink: 0 }} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  Consolidated · {c.invoice_number || ''}
-                </div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                  {c.invoice_number ? `Inv ${c.invoice_number}` : '—'}
-                  {c.invoice_date ? ` · ${fmtDate(c.invoice_date)}` : ''}
-                </div>
+                <section style={{ ...card, overflow: 'hidden' }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', padding: '20px' }}>
+                    <h2 style={h2}>Work orders</h2>
+                    <span style={{ fontSize: '13px', color: '#6B6578' }}>{allTickets.length} total</span>
+                  </div>
+
+                  {allTickets.length === 0 && (
+                    <div style={{ padding: '32px', textAlign: 'center', color: '#6B6578', borderTop: '1px solid #ECE9F1' }}>
+                      No work orders yet for this property.
+                    </div>
+                  )}
+
+                  {activeTickets.length > 0 && (
+                    <div>
+                      <div style={groupLabel}>In progress</div>
+                      {activeTickets.map(renderTicket)}
+                    </div>
+                  )}
+
+                  {completedTickets.length > 0 && (
+                    <div>
+                      <div style={groupLabel}>Completed</div>
+                      {completedTickets.map(renderTicket)}
+                    </div>
+                  )}
+                </section>
               </div>
-              <span style={{ fontSize: '10px', fontWeight: 700, padding: '3px 9px', borderRadius: '99px', background: '#ebf7ef', color: '#1e8e3e', flexShrink: 0, whiteSpace: 'nowrap' }}>
-                ✓ Paid
-              </span>
-            </div>
-          ))}
+            }
+            payments={
+              <div className="lp-aside no-print">
+                <section style={{ ...card, padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <h2 style={h2}>Amount due</h2>
+                  <div style={{ fontSize: '32px', fontWeight: 600, color: '#1C1726', lineHeight: 1.1 }}>{fmtMoney(balanceDue)}</div>
+
+                  {hasAnyPending ? (
+                    <>
+                      {(standaloneInvoices || []).filter(i => i.payment_status === 'pending' || i.payment_status === 'overdue').map(inv => (
+                        <SingleInvoicePaymentBanner
+                          key={inv.id}
+                          invoiceId={inv.id}
+                          invoiceNumber={inv.invoice_number}
+                          invoiceDate={inv.invoice_date}
+                          total={Number(inv.total)}
+                          paymentStatus={inv.payment_status}
+                          paymentLink={inv.payment_link}
+                          workOrderTitle={inv.client_name || 'Service Invoice'}
+                          items={(itemsByInvoice.get(inv.id) || []).map(it => ({ id: it.id, description: it.description, line_total: it.line_total }))}
+                          token={token}
+                        />
+                      ))}
+
+                      <ConsolidatedPaymentBanner
+                        consolidatedInvoices={pendingConsolidated}
+                        originalInvoices={(invoices || []).filter(inv => inv.consolidated_into)}
+                        tickets={(tickets || []).map(t => ({ id: t.id, title: t.title, unit_number: t.unit_number }))}
+                        propertyName={property.name}
+                        token={token}
+                      />
+
+                      {standaloneUnpaid.map((inv) => (
+                        <SingleInvoicePaymentBanner
+                          key={inv.id}
+                          invoiceId={inv.id}
+                          invoiceNumber={inv.invoice_number}
+                          invoiceDate={inv.invoice_date}
+                          total={Number(inv.total)}
+                          paymentStatus={inv.payment_status}
+                          paymentLink={inv.payment_link}
+                          workOrderTitle={(inv.ticket_id && ticketTitleById.get(inv.ticket_id)) || 'Work order'}
+                          items={(itemsByInvoice.get(inv.id) || []).map((it) => ({ id: it.id, description: it.description, line_total: it.line_total }))}
+                          token={token}
+                        />
+                      ))}
+                    </>
+                  ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span aria-hidden="true" style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#E7F4EC', color: '#1C6B43', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                      <span style={{ fontSize: '14px', fontWeight: 600, color: '#1C6B43' }}>All invoices are up to date</span>
+                    </div>
+                  )}
+                </section>
+
+                {hasPaidHistory && (
+                  <section style={{ ...card, padding: '20px' }}>
+                    <h2 style={{ ...h2, marginBottom: '8px' }}>Payment history</h2>
+                    <div>
+                      {paidHistoryItems.map((item) => histRow(item.id, item.title, item.invoiceNumber, item.date))}
+                      {paidConsolidated.map((c) => histRow(c.id, 'Consolidated invoice', c.invoice_number, c.invoice_date))}
+                    </div>
+                  </section>
+                )}
+              </div>
+            }
+          />
         </div>
-          }
-        />
       </div>
     </main>
   )
