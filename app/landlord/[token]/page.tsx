@@ -406,6 +406,7 @@ export default async function LandlordPortalPage({ params }: LandlordPageProps) 
         @media (max-width: 600px) {
           .lp-top-inner { padding: 0 20px; }
           .lp-phone-text { display: none; }
+          .lp-brand-rest, .lp-portal { display: none; }
           .lp-btn { min-height: 44px; min-width: 44px; justify-content: center; padding: 0 12px; }
           .lp-btn-label { display: none; }
           .lp-band-inner { padding: 24px 20px 28px; }
@@ -420,9 +421,11 @@ export default async function LandlordPortalPage({ params }: LandlordPageProps) 
         <div className="lp-top-inner">
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
             <img src="/logo.png" alt="Rose Legacy Home Solutions" width={40} height={40} style={{ borderRadius: '10px', flexShrink: 0 }} />
-            <span style={{ fontSize: '17px', fontWeight: 600, color: '#1C1726' }}>Rose Legacy Home Solutions</span>
-            <span aria-hidden="true" style={{ width: '1px', height: '22px', background: '#E6E3EC' }} />
-            <span style={{ fontSize: '15px', color: '#6B6578', whiteSpace: 'nowrap' }}>Owner portal</span>
+            <span style={{ fontSize: '17px', fontWeight: 600, color: '#1C1726', whiteSpace: 'nowrap' }}>
+              Rose Legacy<span className="lp-brand-rest"> Home Solutions</span>
+            </span>
+            <span className="lp-portal" aria-hidden="true" style={{ width: '1px', height: '22px', background: '#E6E3EC' }} />
+            <span className="lp-portal" style={{ fontSize: '15px', color: '#6B6578', whiteSpace: 'nowrap' }}>Owner portal</span>
           </div>
           <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             <a className="lp-phone" href="tel:8162984828" aria-label="Call (816) 298-4828">

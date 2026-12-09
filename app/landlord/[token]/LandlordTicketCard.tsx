@@ -472,7 +472,7 @@ export default function LandlordTicketCard({
         </div>
 
         {hasPhotos && (
-          <div className="lp-row-thumbs" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <div className="lp-row-thumbs" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px', width: '156px', flexShrink: 0 }}>
             {shownPhotos.map((photo) => (
               <img
                 key={photo.id}
@@ -489,7 +489,7 @@ export default function LandlordTicketCard({
         )}
 
         {rowInvoice && (
-          <div style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+          <div style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', minWidth: '88px' }}>
             <div style={{ fontSize: '14px', fontWeight: 600, color: '#1C1726' }}>{formatMoney(rowInvoice.total)}</div>
             {rowInvoice.invoice_number && (
               <div style={{ fontSize: '12px', color: '#6B6578' }}>Inv {rowInvoice.invoice_number}</div>
