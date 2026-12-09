@@ -199,7 +199,9 @@ export default async function LandlordPortalPage({ params }: LandlordPageProps) 
   const completedTickets = sortedTickets.filter(t => DONE.has((t.status || '').toLowerCase()))
 
   const pendingInvoicesAll = [
-    ...(standaloneInvoices || []).filter(i => i.payment_status === 'pending' || i.payment_status === 'overdue'),
+    ...(standaloneInvoices || []).filter(
+      i => !i.consolidated_into && !consolidatedIds.includes(i.id) && (i.payment_status === 'pending' || i.payment_status === 'overdue')
+    ),
     ...standaloneUnpaid,
     ...pendingConsolidated,
   ]
@@ -214,7 +216,7 @@ export default async function LandlordPortalPage({ params }: LandlordPageProps) 
     `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   const fmtShort = (d: string) =>
     new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-  const updatedOn = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  const updatedOn = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })
   const hasPaidHistory = paidHistoryItems.length > 0 || paidConsolidated.length > 0
 
   const stats: { label: string; value: string; note: string; noteColor: string }[] = [
@@ -273,6 +275,7 @@ export default async function LandlordPortalPage({ params }: LandlordPageProps) 
         @media print {
           .no-print, .lp-tab-bar, .lp-aside { display: none !important; }
           .lp-body { display: block !important; }
+          .lp-tab-section, .lp-tab-section[data-active="false"] { display: block !important; }
           .lp-main { max-width: none !important; }
         }
 
@@ -406,7 +409,7 @@ export default async function LandlordPortalPage({ params }: LandlordPageProps) 
         @media (max-width: 600px) {
           .lp-top-inner { padding: 0 20px; }
           .lp-phone-text { display: none; }
-          .lp-brand-rest, .lp-portal { display: none; }
+          .lp-brand-rest, .lp-portal, .lp-phone { display: none; }
           .lp-btn { min-height: 44px; min-width: 44px; justify-content: center; padding: 0 12px; }
           .lp-btn-label { display: none; }
           .lp-band-inner { padding: 24px 20px 28px; }

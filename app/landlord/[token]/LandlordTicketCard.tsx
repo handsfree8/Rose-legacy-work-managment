@@ -63,7 +63,7 @@ const getEstimateStatusStyle = (status: string): ChipColors => {
 }
 
 const formatDate = (d: string | null) =>
-  d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''
+  d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' }) : ''
 
 const formatMoney = (n: number) =>
   '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -137,7 +137,14 @@ export default function LandlordTicketCard({
   const hasPhotos = beforePhotos.length > 0 || afterPhotos.length > 0
 
   const pendingInvoice = invoices.find(i => i.payment_status === 'pending' || i.payment_status === 'overdue') ?? null
-  const rowInvoice = pendingInvoice ?? invoices[0] ?? null
+  // Row summary: the pending invoice if any; otherwise one invoice, or the sum of several.
+  const rowInvoice: { total: number; label: string | null } | null = pendingInvoice
+    ? { total: Number(pendingInvoice.total), label: pendingInvoice.invoice_number ? `Inv ${pendingInvoice.invoice_number}` : null }
+    : invoices.length === 1
+      ? { total: Number(invoices[0].total), label: invoices[0].invoice_number ? `Inv ${invoices[0].invoice_number}` : null }
+      : invoices.length > 1
+        ? { total: invoices.reduce((sum, i) => sum + Number(i.total || 0), 0), label: `${invoices.length} invoices` }
+        : null
   const hasPaidInvoice = invoices.some(i => i.payment_status === 'paid')
 
   useEffect(() => {
@@ -491,8 +498,8 @@ export default function LandlordTicketCard({
         {rowInvoice && (
           <div style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', minWidth: '88px' }}>
             <div style={{ fontSize: '14px', fontWeight: 600, color: '#1C1726' }}>{formatMoney(rowInvoice.total)}</div>
-            {rowInvoice.invoice_number && (
-              <div style={{ fontSize: '12px', color: '#6B6578' }}>Inv {rowInvoice.invoice_number}</div>
+            {rowInvoice.label && (
+              <div style={{ fontSize: '12px', color: '#6B6578' }}>{rowInvoice.label}</div>
             )}
           </div>
         )}
