@@ -1,23 +1,72 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import PhotoGallery from '@/app/components/PhotoGallery'
 import InvoicePreview from '@/app/components/InvoicePreview'
 import { approveEstimate, rejectEstimate, askEstimateQuestion } from './actions'
 import { payByCard } from './payment-actions'
 
-const getStatusBadgeStyle = (status: string | null) => {
-  const normalized = (status || '').toLowerCase()
-  if (normalized === 'completed' || normalized === 'closed') return { background: '#f6ffed', color: '#389e0d' }
-  if (normalized === 'in_progress' || normalized === 'dispatched') return { background: '#e6f4ff', color: '#0958d9' }
-  return { background: '#f5f5f5', color: 'var(--text)' }
+type ChipColors = { background: string; color: string }
+const CHIP_DUE: ChipColors = { background: '#FBF0DC', color: '#8A5100' }
+const CHIP_OVERDUE: ChipColors = { background: '#FDE8E8', color: '#B42318' }
+const CHIP_PAID: ChipColors = { background: '#E7F4EC', color: '#1C6B43' }
+const CHIP_PROGRESS: ChipColors = { background: '#E8EEFB', color: '#1D4ED8' }
+const CHIP_NEUTRAL: ChipColors = { background: '#F1EFF4', color: '#3D3748' }
+
+const chipStyle: React.CSSProperties = {
+  borderRadius: '999px',
+  padding: '3px 10px',
+  fontSize: '12px',
+  fontWeight: 600,
+  whiteSpace: 'nowrap',
+  display: 'inline-block',
 }
 
-const getEstimateStatusStyle = (status: string) => {
-  if (status === 'approved') return { background: '#f6ffed', color: '#389e0d' }
-  if (status === 'rejected') return { background: '#fff1f0', color: '#cf1322' }
-  return { background: '#fff7e6', color: '#d46b08' }
+const primaryBtn: React.CSSProperties = {
+  background: '#4A2080',
+  color: '#fff',
+  border: 'none',
+  minHeight: '44px',
+  padding: '0 18px',
+  borderRadius: '10px',
+  fontWeight: 600,
+  fontSize: '14px',
+  cursor: 'pointer',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: '6px',
+  whiteSpace: 'nowrap',
+  textDecoration: 'none',
 }
+
+const secondaryBtn: React.CSSProperties = {
+  background: '#fff',
+  color: '#1C1726',
+  border: '1px solid #D8D3E0',
+  minHeight: '44px',
+  padding: '0 18px',
+  borderRadius: '10px',
+  fontWeight: 600,
+  fontSize: '14px',
+  cursor: 'pointer',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: '6px',
+}
+
+const getEstimateStatusStyle = (status: string): ChipColors => {
+  if (status === 'approved') return CHIP_PAID
+  if (status === 'rejected') return CHIP_OVERDUE
+  return CHIP_DUE
+}
+
+const formatDate = (d: string | null) =>
+  d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''
+
+const formatMoney = (n: number) =>
+  '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 type Photo = { id: string; url: string; photo_type: string }
 type Estimate = {
@@ -88,6 +137,17 @@ export default function LandlordTicketCard({
   const hasPhotos = beforePhotos.length > 0 || afterPhotos.length > 0
 
   const pendingInvoice = invoices.find(i => i.payment_status === 'pending' || i.payment_status === 'overdue') ?? null
+  const rowInvoice = pendingInvoice ?? invoices[0] ?? null
+  const hasPaidInvoice = invoices.some(i => i.payment_status === 'paid')
+
+  useEffect(() => {
+    if (!expanded) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpanded(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [expanded])
 
   async function handlePay(invoiceId: string) {
     setPayBusy(invoiceId)
@@ -98,37 +158,51 @@ export default function LandlordTicketCard({
     else if (result.url) window.open(result.url, '_blank', 'noopener,noreferrer')
   }
 
-  const paidTag = paidInvoiceNumber ? (
+  const statusLabel: { label: string; colors: ChipColors } = (() => {
+    if (pendingInvoice) {
+      return pendingInvoice.payment_status === 'overdue'
+        ? { label: 'Overdue', colors: CHIP_OVERDUE }
+        : { label: 'Due', colors: CHIP_DUE }
+    }
+    if (hasPaidInvoice || paidInvoiceNumber) return { label: 'Paid', colors: CHIP_PAID }
+    const s = (ticket.status || 'new').toLowerCase()
+    if (s === 'completed' || s === 'closed') return { label: 'Completed', colors: CHIP_PAID }
+    if (s === 'in_progress' || s === 'dispatched') return { label: 'In progress', colors: CHIP_PROGRESS }
+    const text = s.replace(/_/g, ' ')
+    return { label: text.charAt(0).toUpperCase() + text.slice(1), colors: CHIP_NEUTRAL }
+  })()
+
+  const statusChip = (
     <span
-      title={`Covered by paid invoice ${paidInvoiceNumber}`}
-      style={{
-        padding: '6px 10px',
-        borderRadius: '999px',
-        fontSize: '12px',
-        fontWeight: 700,
-        color: '#389e0d',
-        background: '#f6ffed',
-        border: '1px solid #b7eb8f',
-        whiteSpace: 'nowrap',
-      }}
+      title={paidInvoiceNumber && statusLabel.label === 'Paid' ? `Covered by paid invoice ${paidInvoiceNumber}` : undefined}
+      style={{ ...chipStyle, ...statusLabel.colors }}
     >
-      ✓ Paid · {paidInvoiceNumber}
+      {statusLabel.label}
     </span>
-  ) : null
+  )
+
+  const unit = ticket.unit_number && ticket.unit_number.trim() && ticket.unit_number.trim().toUpperCase() !== 'N/A' ? ticket.unit_number : null
+  const metaLine = [unit, formatDate(ticket.created_at)].filter(Boolean).join(' · ')
+
+  const sectionHeading: React.CSSProperties = { margin: '0 0 8px 0', fontSize: '16px', fontWeight: 600, color: '#1C1726' }
+
+  const cardIcon = (
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>
+  )
 
   const detailContent = (
     <>
       {ticket.summary_en && (
-        <p style={{ margin: '0 0 12px 0', color: 'var(--text)', whiteSpace: 'pre-wrap' }}>{ticket.summary_en}</p>
+        <p style={{ margin: '0 0 12px 0', color: '#3D3748', whiteSpace: 'pre-wrap' }}>{ticket.summary_en}</p>
       )}
 
       {ticket.recommended_action && (
         <div
           style={{
-            border: '1px solid var(--border)',
+            border: '1px solid #ECE9F1',
             borderRadius: '10px',
             padding: '12px',
-            background: 'var(--purple-light)',
+            background: '#F6F5F8',
             marginBottom: '12px',
           }}
         >
@@ -138,7 +212,7 @@ export default function LandlordTicketCard({
 
       <div
         style={{
-          border: '1px solid var(--border)',
+          border: '1px solid #ECE9F1',
           borderRadius: '10px',
           padding: '12px',
           background: '#fff',
@@ -160,13 +234,13 @@ export default function LandlordTicketCard({
         >
           {beforePhotos.length > 0 && (
             <div>
-              <h4 style={{ margin: '0 0 6px 0' }}>Before</h4>
+              <h4 style={sectionHeading}>Before</h4>
               <PhotoGallery photos={beforePhotos} />
             </div>
           )}
           {afterPhotos.length > 0 && (
             <div>
-              <h4 style={{ margin: '0 0 6px 0' }}>After</h4>
+              <h4 style={sectionHeading}>After</h4>
               <PhotoGallery photos={afterPhotos} />
             </div>
           )}
@@ -175,7 +249,8 @@ export default function LandlordTicketCard({
 
       {pendingInvoice && (
         <div style={{
-          background: 'linear-gradient(135deg, #4a2080, #6b35b8)',
+          background: '#fff',
+          border: '1px solid #E6E3EC',
           borderRadius: '12px',
           padding: '16px 20px',
           marginBottom: '12px',
@@ -186,10 +261,10 @@ export default function LandlordTicketCard({
           gap: '12px',
         }}>
           <div>
-            <div style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'rgba(255,255,255,.65)', marginBottom: '4px' }}>
-              Payment Due · {pendingInvoice.invoice_number || ''}
+            <div style={{ fontSize: '12px', color: '#6B6578', marginBottom: '4px' }}>
+              {pendingInvoice.payment_status === 'overdue' ? 'Payment overdue' : 'Payment due'} · {pendingInvoice.invoice_number || ''}
             </div>
-            <div style={{ fontSize: '24px', fontWeight: 800, color: '#fff', lineHeight: 1 }}>
+            <div style={{ fontSize: '24px', fontWeight: 600, color: '#1C1726', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
               ${Number(pendingInvoice.total).toLocaleString('en-US', { minimumFractionDigits: 2 })}
             </div>
           </div>
@@ -198,9 +273,9 @@ export default function LandlordTicketCard({
               href={pendingInvoice.payment_link}
               target="_blank"
               rel="noopener noreferrer"
-              style={{ background: '#fff', color: '#4a2080', padding: '10px 18px', borderRadius: '9px', fontWeight: 700, fontSize: '13px', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
+              style={primaryBtn}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+              {cardIcon}
               Pay Now
             </a>
           ) : (
@@ -208,13 +283,13 @@ export default function LandlordTicketCard({
               type="button"
               disabled={payBusy === pendingInvoice.id}
               onClick={() => handlePay(pendingInvoice.id)}
-              style={{ background: '#2f9e44', color: '#fff', border: 'none', padding: '10px 18px', borderRadius: '9px', fontWeight: 700, fontSize: '13px', cursor: payBusy ? 'wait' : 'pointer', opacity: payBusy ? 0.7 : 1, display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
+              style={{ ...primaryBtn, cursor: payBusy ? 'wait' : 'pointer', opacity: payBusy ? 0.7 : 1 }}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+              {cardIcon}
               {payBusy === pendingInvoice.id ? 'Opening…' : 'Pay by card'}
             </button>
           )}
-          {payError && <p style={{ color: '#fca5a5', fontSize: '12px', margin: 0, width: '100%' }}>{payError}</p>}
+          {payError && <p style={{ color: '#B42318', fontSize: '12px', margin: 0, width: '100%' }}>{payError}</p>}
         </div>
       )}
 
@@ -224,15 +299,16 @@ export default function LandlordTicketCard({
 
       {estimates.length > 0 && (
         <div>
-          <h4 style={{ margin: '0 0 8px 0' }}>Estimates</h4>
+          <h4 style={sectionHeading}>Estimates</h4>
           <div style={{ display: 'grid', gap: '10px' }}>
             {estimates.map((estimate) => (
               <div
                 key={estimate.id}
                 style={{
-                  border: '1px solid var(--border)',
-                  borderRadius: '10px',
-                  padding: '12px',
+                  background: '#fff',
+                  border: '1px solid #E6E3EC',
+                  borderRadius: '12px',
+                  padding: '14px',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '10px',
@@ -248,48 +324,26 @@ export default function LandlordTicketCard({
                   }}
                 >
                   <div>
-                    <p style={{ margin: '0 0 4px 0', fontWeight: 600 }}>
+                    <p style={{ margin: '0 0 4px 0', fontWeight: 600, color: '#1C1726', fontVariantNumeric: 'tabular-nums' }}>
                       ${Number(estimate.amount).toFixed(2)}
                     </p>
-                    <p style={{ margin: 0, color: 'var(--text-muted)' }}>{estimate.description}</p>
+                    <p style={{ margin: 0, color: '#6B6578' }}>{estimate.description}</p>
                   </div>
 
                   {estimate.status === 'pending' ? (
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                       <form action={approveEstimate}>
                         <input type="hidden" name="estimate_id" value={estimate.id} />
                         <input type="hidden" name="token" value={token} />
-                        <button
-                          type="submit"
-                          style={{
-                            background: '#389e0d',
-                            color: '#fff',
-                            border: 'none',
-                            padding: '8px 14px',
-                            borderRadius: '8px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
+                        <button type="submit" style={primaryBtn}>
                           Approve
                         </button>
                       </form>
                       <form action={rejectEstimate}>
                         <input type="hidden" name="estimate_id" value={estimate.id} />
                         <input type="hidden" name="token" value={token} />
-                        <button
-                          type="submit"
-                          style={{
-                            background: 'none',
-                            border: '1px solid #b91c1c',
-                            color: '#b91c1c',
-                            padding: '8px 14px',
-                            borderRadius: '8px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Reject
+                        <button type="submit" style={secondaryBtn}>
+                          Decline
                         </button>
                       </form>
                       <button
@@ -299,12 +353,14 @@ export default function LandlordTicketCard({
                         }
                         style={{
                           background: 'none',
-                          border: '1px solid var(--purple)',
-                          color: 'var(--purple)',
-                          padding: '8px 14px',
-                          borderRadius: '8px',
-                          fontWeight: 700,
+                          border: 'none',
+                          color: '#4A2080',
+                          minHeight: '44px',
+                          padding: '0 8px',
+                          fontWeight: 600,
+                          fontSize: '14px',
                           cursor: 'pointer',
+                          textDecoration: 'underline',
                         }}
                       >
                         {questionEstimateId === estimate.id ? 'Cancel' : 'I have questions'}
@@ -313,10 +369,7 @@ export default function LandlordTicketCard({
                   ) : (
                     <span
                       style={{
-                        padding: '6px 10px',
-                        borderRadius: '999px',
-                        fontSize: '12px',
-                        fontWeight: 700,
+                        ...chipStyle,
                         textTransform: 'capitalize',
                         ...getEstimateStatusStyle(estimate.status),
                       }}
@@ -329,7 +382,7 @@ export default function LandlordTicketCard({
                 {estimate.landlord_comment && (
                   <div
                     style={{
-                      background: 'var(--purple-light)',
+                      background: '#F6F5F8',
                       borderRadius: '8px',
                       padding: '10px 12px',
                       fontSize: '13px',
@@ -355,7 +408,7 @@ export default function LandlordTicketCard({
                       style={{
                         flex: 1,
                         minWidth: '200px',
-                        border: '1px solid var(--border)',
+                        border: '1px solid #D8D3E0',
                         borderRadius: '8px',
                         padding: '8px 10px',
                         fontFamily: 'inherit',
@@ -363,19 +416,7 @@ export default function LandlordTicketCard({
                         resize: 'vertical',
                       }}
                     />
-                    <button
-                      type="submit"
-                      style={{
-                        background: 'var(--purple)',
-                        color: '#fff',
-                        border: 'none',
-                        padding: '8px 14px',
-                        borderRadius: '8px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        alignSelf: 'flex-start',
-                      }}
-                    >
+                    <button type="submit" style={{ ...primaryBtn, alignSelf: 'flex-start' }}>
                       Send
                     </button>
                   </form>
@@ -388,93 +429,80 @@ export default function LandlordTicketCard({
     </>
   )
 
+  const allPhotos = [...beforePhotos, ...afterPhotos]
+  const shownPhotos = allPhotos.slice(0, 3)
+  const extraPhotos = allPhotos.length - shownPhotos.length
+  const titleId = `lp-modal-title-${ticket.id}`
+
   return (
     <>
-      <div
-        style={{
-          background: '#fff',
-          border: '1px solid var(--border)',
-          borderRadius: 'var(--radius)',
-          padding: '14px 18px',
-          boxShadow: 'var(--shadow)',
-          cursor: 'pointer',
-          transition: 'box-shadow 0.15s ease, transform 0.15s ease',
-        }}
-        onMouseEnter={(e) => (e.currentTarget.style.boxShadow = 'var(--shadow-lg)')}
-        onMouseLeave={(e) => (e.currentTarget.style.boxShadow = 'var(--shadow)')}
+      <style>{`
+        .lp-row { background: #fff; transition: background .12s ease; }
+        .lp-row:hover { background: #FAF9FB; }
+        .lp-row:focus-visible { outline: 2px solid #4A2080; outline-offset: -2px; }
+        @media (max-width: 600px) {
+          .lp-row-thumbs { display: none !important; }
+          .lp-modal-panel { padding: 20px !important; }
+        }
+      `}</style>
+      <button
+        type="button"
+        className="lp-row"
         onClick={() => setExpanded(true)}
+        style={{
+          width: '100%',
+          textAlign: 'left',
+          font: 'inherit',
+          color: 'inherit',
+          cursor: 'pointer',
+          padding: '16px 20px',
+          border: 'none',
+          borderBottom: '1px solid #ECE9F1',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '16px',
+          flexWrap: 'wrap',
+        }}
       >
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            gap: '12px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <div>
-            <h2 style={{ margin: '0 0 3px 0', fontSize: '18px' }}>{ticket.title}</h2>
-            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px' }}>
-              {ticket.unit_number || 'N/A'} ·{' '}
-              {ticket.created_at ? new Date(ticket.created_at).toLocaleDateString() : ''}
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {paidTag}
-            <span
-              style={{
-                padding: '5px 11px',
-                borderRadius: '999px',
-                fontSize: '12px',
-                fontWeight: 700,
-                textTransform: 'capitalize',
-                ...getStatusBadgeStyle(ticket.status),
-              }}
-            >
-              {(ticket.status || 'new').replace('_', ' ')}
-            </span>
-            <span style={{ color: 'var(--purple)', fontWeight: 700, fontSize: '13px' }}>
-              View details ▼
-            </span>
-          </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: '15px', fontWeight: 600, color: '#1C1726' }}>{ticket.title}</div>
+          {metaLine && (
+            <div style={{ fontSize: '13px', color: '#6B6578', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>{metaLine}</div>
+          )}
         </div>
 
-        {hasPhotos && (() => {
-          const allPhotos = [...beforePhotos, ...afterPhotos]
-          const MAX = 5
-          const shown = allPhotos.slice(0, MAX)
-          const extra = allPhotos.length - shown.length
-          return (
-            <div style={{ display: 'flex', gap: '6px', marginTop: '12px', overflow: 'hidden' }}>
-              {shown.map((photo, i) => {
-                const isLast = i === shown.length - 1 && extra > 0
-                return (
-                  <div key={photo.id} style={{ position: 'relative', width: '60px', height: '60px', flexShrink: 0 }}>
-                    <img
-                      src={`${photo.url}?width=160`}
-                      alt="Job photo preview"
-                      loading="lazy"
-                      style={{ width: '60px', height: '60px', objectFit: 'cover', borderRadius: '8px', border: '1px solid var(--border)', display: 'block' }}
-                    />
-                    {isLast && (
-                      <div style={{
-                        position: 'absolute', inset: 0, borderRadius: '8px',
-                        background: 'rgba(26,22,37,0.62)', color: '#fff',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontWeight: 800, fontSize: '15px',
-                      }}>
-                        +{extra}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )
-        })()}
-      </div>
+        {hasPhotos && (
+          <div className="lp-row-thumbs" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            {shownPhotos.map((photo) => (
+              <img
+                key={photo.id}
+                src={`${photo.url}?width=160`}
+                alt=""
+                loading="lazy"
+                style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '6px', display: 'block' }}
+              />
+            ))}
+            {extraPhotos > 0 && (
+              <span style={{ fontSize: '12px', color: '#6B6578', marginLeft: '2px' }}>+{extraPhotos}</span>
+            )}
+          </div>
+        )}
+
+        {rowInvoice && (
+          <div style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+            <div style={{ fontSize: '14px', fontWeight: 600, color: '#1C1726' }}>{formatMoney(rowInvoice.total)}</div>
+            {rowInvoice.invoice_number && (
+              <div style={{ fontSize: '12px', color: '#6B6578' }}>Inv {rowInvoice.invoice_number}</div>
+            )}
+          </div>
+        )}
+
+        {statusChip}
+
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B6578" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      </button>
 
       {expanded && (
         <div
@@ -482,7 +510,7 @@ export default function LandlordTicketCard({
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0,0,0,0.6)',
+            background: 'rgba(28,23,38,.55)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -491,16 +519,20 @@ export default function LandlordTicketCard({
           }}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            className="lp-modal-panel"
             onClick={(e) => e.stopPropagation()}
             style={{
               background: '#fff',
-              borderRadius: 'var(--radius)',
-              boxShadow: 'var(--shadow-lg)',
+              borderRadius: '16px',
               padding: '28px',
               width: '100%',
-              maxWidth: '720px',
+              maxWidth: '760px',
               maxHeight: '90vh',
               overflowY: 'auto',
+              color: '#3D3748',
             }}
           >
             <div
@@ -514,41 +546,20 @@ export default function LandlordTicketCard({
               }}
             >
               <div>
-                <h2 style={{ margin: '0 0 4px 0', fontSize: '24px' }}>{ticket.title}</h2>
-                <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-                  {ticket.unit_number || 'N/A'} ·{' '}
-                  {ticket.created_at ? new Date(ticket.created_at).toLocaleDateString() : ''}
-                </p>
+                <h2 id={titleId} style={{ margin: '0 0 4px 0', fontSize: '24px', fontWeight: 600, color: '#1C1726' }}>{ticket.title}</h2>
+                {metaLine && <p style={{ margin: 0, color: '#6B6578', fontSize: '14px' }}>{metaLine}</p>}
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                {paidTag}
-                <span
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: '999px',
-                    fontSize: '13px',
-                    fontWeight: 700,
-                    textTransform: 'capitalize',
-                    ...getStatusBadgeStyle(ticket.status),
-                  }}
-                >
-                  {(ticket.status || 'new').replace('_', ' ')}
-                </span>
+                {statusChip}
                 <button
                   type="button"
+                  aria-label="Close"
                   onClick={() => setExpanded(false)}
-                  style={{
-                    background: 'var(--purple-soft)',
-                    color: 'var(--purple)',
-                    border: 'none',
-                    borderRadius: '8px',
-                    padding: '8px 12px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
+                  style={secondaryBtn}
                 >
-                  Close ✕
+                  Close
+                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
                 </button>
               </div>
             </div>
