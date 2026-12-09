@@ -213,12 +213,6 @@ type Props = {
   variant?: 'request' | 'history'
 }
 
-function getStatusColors(status: string) {
-  if (status === 'paid') return { bg: '#f6ffed', border: '#b7eb8f', text: '#389e0d', dot: '#52c41a' }
-  if (status === 'overdue') return { bg: '#fff1f0', border: '#ffa39e', text: '#cf1322', dot: '#ff4d4f' }
-  return { bg: '#fff7e6', border: '#ffd591', text: '#d46b08', dot: '#fa8c16' }
-}
-
 export default function ConsolidatedPaymentBanner({ consolidatedInvoices, originalInvoices, tickets, propertyName, token, variant = 'request' }: Props) {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
@@ -238,344 +232,161 @@ export default function ConsolidatedPaymentBanner({ consolidatedInvoices, origin
 
   const ticketMap = new Map(tickets.map(t => [t.id, t]))
 
-  // "Billing Summary" — settled consolidated payments with a visual breakdown bar.
+  const money = (n: number) => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const fmtDate = (d: string | null) =>
+    d ? new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''
+  const numStyle = { fontVariantNumeric: 'tabular-nums' } as const
+  const blockStyle = { border: '1px solid #ECE9F1', borderRadius: '10px', padding: '14px', background: '#fff' } as const
+  const chipStyle = (bg: string, color: string) => ({ display: 'inline-block', background: bg, color, borderRadius: '999px', padding: '3px 10px', fontSize: '12px', fontWeight: 600 }) as const
+  const btnBase = {
+    minHeight: '44px', borderRadius: '10px', fontWeight: 600, fontSize: '14px', display: 'flex', alignItems: 'center',
+    justifyContent: 'center', gap: '8px', textDecoration: 'none', boxSizing: 'border-box', width: '100%',
+  } as const
+  const cardIcon = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+  )
+  const downloadIcon = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+  )
+
+  const coveredList = (covered: OriginalInvoice[]) => (
+    <div>
+      {covered.map(orig => {
+        const ticket = orig.ticket_id ? ticketMap.get(orig.ticket_id) : null
+        return (
+          <div key={orig.id} style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', padding: '8px 0', borderTop: '1px solid #ECE9F1' }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '13px', color: '#3D3748' }}>{ticket?.title || 'Work Order'}</div>
+              <div style={{ fontSize: '12px', color: '#6B6578', marginTop: '1px' }}>
+                {ticket?.unit_number ? `Unit ${ticket.unit_number} · ` : ''}Inv {orig.invoice_number || '—'}
+              </div>
+            </div>
+            <div style={{ fontSize: '13px', fontWeight: 600, color: '#1C1726', flexShrink: 0, ...numStyle }}>{money(Number(orig.total))}</div>
+          </div>
+        )
+      })}
+    </div>
+  )
+
+  const downloadBtn = (inv: ConsolidatedInvoice, covered: OriginalInvoice[]) => (
+    <button
+      type="button"
+      disabled={downloadingId === inv.id}
+      onClick={async () => {
+        setDownloadingId(inv.id)
+        await downloadConsolidatedPDF(inv, covered, tickets, propertyName)
+        setDownloadingId(null)
+      }}
+      style={{ ...btnBase, background: '#fff', color: '#1C1726', border: '1px solid #D8D3E0', cursor: downloadingId === inv.id ? 'wait' : 'pointer' }}
+    >
+      {downloadIcon}
+      {downloadingId === inv.id ? 'Generating…' : 'Download PDF'}
+    </button>
+  )
+
+  // Settled consolidated payments: a quiet record with the covered work orders.
   if (variant === 'history') {
-    const SEG = ['#4a2080', '#6b35b8', '#8a5cd0', '#a87fe0', '#c4a4ec', '#ddccf4']
     return (
-      <div style={{ marginTop: '4px', marginBottom: '20px' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {consolidatedInvoices.map(inv => {
-            const covered = originalInvoices.filter(o => o.consolidated_into === inv.id)
-            const total = Number(inv.total) || covered.reduce((s, c) => s + Number(c.total || 0), 0) || 1
-            return (
-              <div key={inv.id} style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: '16px', padding: '20px 22px', boxShadow: 'var(--shadow)' }}>
-                {/* top row */}
-                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: 800, color: '#389e0d', background: '#f6ffed', border: '1px solid #b7eb8f', borderRadius: '20px', padding: '3px 10px' }}>✓ Paid</span>
-                      <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                        Invoice {inv.invoice_number || '—'} · {inv.invoice_date || ''}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                      Covers {covered.length} work order{covered.length !== 1 ? 's' : ''}
-                    </div>
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Total Paid</div>
-                    <div style={{ fontSize: '28px', fontWeight: 800, color: 'var(--purple)', lineHeight: 1.1 }}>
-                      ${total.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                    </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        {consolidatedInvoices.map(inv => {
+          const covered = originalInvoices.filter(o => o.consolidated_into === inv.id)
+          const total = Number(inv.total) || covered.reduce((s, c) => s + Number(c.total || 0), 0)
+          return (
+            <div key={inv.id} style={blockStyle}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', marginBottom: '8px' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '14px', fontWeight: 600, color: '#1C1726' }}>Combined invoice {inv.invoice_number || '—'}</div>
+                  <div style={{ fontSize: '12px', color: '#6B6578', marginTop: '2px' }}>
+                    {fmtDate(inv.invoice_date)}{inv.invoice_date ? ' · ' : ''}Covers {covered.length} work order{covered.length !== 1 ? 's' : ''}
                   </div>
                 </div>
-
-                {/* breakdown bar */}
-                <div style={{ display: 'flex', height: '14px', borderRadius: '999px', overflow: 'hidden', margin: '16px 0 14px', background: 'var(--purple-soft)' }}>
-                  {covered.map((orig, i) => (
-                    <div
-                      key={orig.id}
-                      title={`${(orig.ticket_id && ticketMap.get(orig.ticket_id)?.title) || 'Work Order'}: $${Number(orig.total).toFixed(2)}`}
-                      style={{ width: `${(Number(orig.total) / total) * 100}%`, background: SEG[i % SEG.length] }}
-                    />
-                  ))}
-                </div>
-
-                {/* legend */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '6px 18px' }}>
-                  {covered.map((orig, i) => {
-                    const ticket = orig.ticket_id ? ticketMap.get(orig.ticket_id) : null
-                    return (
-                      <div key={orig.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', padding: '3px 0' }}>
-                        <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: SEG[i % SEG.length], flexShrink: 0 }} />
-                        <span style={{ color: 'var(--text)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {ticket?.title || 'Work Order'}
-                        </span>
-                        <span style={{ fontWeight: 700, color: 'var(--text)' }}>${Number(orig.total).toFixed(2)}</span>
-                      </div>
-                    )
-                  })}
-                </div>
-
-                <div style={{ marginTop: '16px', borderTop: '1px solid var(--border)', paddingTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    disabled={downloadingId === inv.id}
-                    onClick={async () => {
-                      setDownloadingId(inv.id)
-                      await downloadConsolidatedPDF(inv, covered, tickets, propertyName)
-                      setDownloadingId(null)
-                    }}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', background: 'var(--purple-soft)', border: 'none', color: 'var(--purple)', fontWeight: 700, fontSize: '13px', padding: '9px 16px', borderRadius: '10px', cursor: 'pointer' }}
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    {downloadingId === inv.id ? 'Generating…' : 'Download PDF'}
-                  </button>
+                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                  <div style={{ fontSize: '15px', fontWeight: 600, color: '#1C1726', ...numStyle }}>{money(total)}</div>
+                  <span style={{ ...chipStyle('#E7F4EC', '#1C6B43'), marginTop: '4px' }}>Paid</span>
                 </div>
               </div>
-            )
-          })}
-        </div>
+              {coveredList(covered)}
+              <div style={{ marginTop: '12px' }}>{downloadBtn(inv, covered)}</div>
+            </div>
+          )
+        })}
       </div>
     )
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '28px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '10px' }}>
       {consolidatedInvoices.map(inv => {
-        const colors = getStatusColors(inv.payment_status)
         const isPaid = inv.payment_status === 'paid'
+        const isOverdue = inv.payment_status === 'overdue'
         const covered = originalInvoices.filter(o => o.consolidated_into === inv.id)
         const isExpanded = expandedId === inv.id
+        const { fee, gross } = surcharge(Number(inv.total))
 
         return (
-          <div
-            key={inv.id}
-            style={{
-              background: isPaid ? '#f6ffed' : '#fff',
-              border: `2px solid ${isPaid ? '#b7eb8f' : 'var(--purple)'}`,
-              borderRadius: '16px',
-              overflow: 'hidden',
-              boxShadow: isPaid ? 'none' : '0 4px 24px rgba(74,32,128,0.12)',
-            }}
-          >
-            {/* Header */}
-            <div style={{
-              background: isPaid ? '#f6ffed' : 'var(--purple)',
-              padding: '20px 24px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '12px',
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
-                  <span style={{
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.1em',
-                    color: isPaid ? '#389e0d' : 'rgba(255,255,255,0.7)',
-                  }}>
-                    {isPaid ? '✓ Payment Received' : '📋 Payment Request'}
-                  </span>
-                  <span style={{
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.08em',
-                    background: colors.bg,
-                    color: colors.text,
-                    border: `1px solid ${colors.border}`,
-                    padding: '2px 8px',
-                    borderRadius: '20px',
-                  }}>
-                    {inv.payment_status}
-                  </span>
-                </div>
-                <div style={{
-                  fontSize: '13px',
-                  color: isPaid ? '#389e0d' : 'rgba(255,255,255,0.85)',
-                }}>
-                  Rose Legacy is requesting a consolidated payment covering {covered.length} work order{covered.length !== 1 ? 's' : ''}
-                  {inv.invoice_number ? ` · Invoice ${inv.invoice_number}` : ''}
+          <div key={inv.id} style={blockStyle}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', marginBottom: '12px' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '14px', fontWeight: 600, color: '#1C1726' }}>Combined invoice {inv.invoice_number || '—'}</div>
+                <div style={{ fontSize: '12px', color: '#6B6578', marginTop: '2px' }}>
+                  {fmtDate(inv.invoice_date)}{inv.invoice_date ? ' · ' : ''}Covers {covered.length} work order{covered.length !== 1 ? 's' : ''}
                 </div>
               </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                <div style={{
-                  fontFamily: 'DM Serif Display, serif',
-                  fontSize: '36px',
-                  fontWeight: 400,
-                  color: isPaid ? '#389e0d' : '#fff',
-                  letterSpacing: '-0.02em',
-                }}>
-                  ${Number(inv.total).toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                </div>
-
-                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                  {inv.payment_link && !isPaid && (
-                    <a
-                      href={inv.payment_link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        background: '#fff',
-                        color: 'var(--purple)',
-                        padding: '12px 20px',
-                        borderRadius: '10px',
-                        fontWeight: 700,
-                        fontSize: '14px',
-                        textDecoration: 'none',
-                        whiteSpace: 'nowrap',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                      }}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
-                      Pay Now
-                    </a>
-                  )}
-                  {!inv.payment_link && !isPaid && (
-                    <button
-                      type="button"
-                      disabled={payingId === inv.id}
-                      onClick={() => startPayByCard(inv.id)}
-                      style={{
-                        background: '#2f9e44',
-                        color: '#fff',
-                        border: 'none',
-                        padding: '12px 20px',
-                        borderRadius: '10px',
-                        fontWeight: 700,
-                        fontSize: '14px',
-                        whiteSpace: 'nowrap',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        cursor: payingId === inv.id ? 'wait' : 'pointer',
-                        opacity: payingId === inv.id ? 0.7 : 1,
-                      }}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
-                      {payingId === inv.id ? 'Opening…' : 'Pay by card'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={downloadingId === inv.id}
-                    onClick={async () => {
-                      setDownloadingId(inv.id)
-                      const covered = originalInvoices.filter(o => o.consolidated_into === inv.id)
-                      await downloadConsolidatedPDF(inv, covered, tickets, propertyName)
-                      setDownloadingId(null)
-                    }}
-                    style={{
-                      background: isPaid ? 'var(--purple)' : 'rgba(255,255,255,0.15)',
-                      color: isPaid ? '#fff' : '#fff',
-                      border: isPaid ? 'none' : '1px solid rgba(255,255,255,0.4)',
-                      padding: '12px 18px',
-                      borderRadius: '10px',
-                      fontWeight: 700,
-                      fontSize: '14px',
-                      cursor: downloadingId === inv.id ? 'wait' : 'pointer',
-                      whiteSpace: 'nowrap',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    {downloadingId === inv.id ? 'Generating…' : 'Download PDF'}
-                  </button>
-                </div>
+              <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                <div style={{ fontSize: '15px', fontWeight: 600, color: '#1C1726', ...numStyle }}>{money(Number(inv.total))}</div>
+                {isPaid && <span style={{ ...chipStyle('#E7F4EC', '#1C6B43'), marginTop: '4px' }}>Paid</span>}
+                {isOverdue && <span style={{ ...chipStyle('#FDE8E8', '#B42318'), marginTop: '4px' }}>Overdue</span>}
               </div>
             </div>
 
-            {/* Card-fee disclosure (only when an unpaid invoice can be paid by card) */}
-            {!inv.payment_link && !isPaid && (
-              <div style={{ padding: '12px 24px 0' }}>
-                <div
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    color: '#9c6a16',
-                    background: '#fdf3e3',
-                    border: '1px solid #ffe2b0',
-                    borderRadius: '10px',
-                    padding: '8px 12px',
-                  }}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {inv.payment_link && !isPaid && (
+                <a href={inv.payment_link} target="_blank" rel="noopener noreferrer" style={{ ...btnBase, background: '#4A2080', color: '#fff', border: 'none', ...numStyle }}>
+                  {cardIcon}
+                  Pay {money(Number(inv.total))}
+                </a>
+              )}
+              {!inv.payment_link && !isPaid && (
+                <button
+                  type="button"
+                  disabled={payingId === inv.id}
+                  onClick={() => startPayByCard(inv.id)}
+                  style={{ ...btnBase, background: '#4A2080', color: '#fff', border: 'none', cursor: payingId === inv.id ? 'wait' : 'pointer', opacity: payingId === inv.id ? 0.7 : 1, ...numStyle }}
                 >
-                  Paying by credit/debit card adds a ${surcharge(Number(inv.total)).fee.toFixed(2)} processing fee
-                  (total ${surcharge(Number(inv.total)).gross.toFixed(2)}).
-                </div>
+                  {cardIcon}
+                  {payingId === inv.id ? 'Opening…' : `Pay ${money(gross)} by card`}
+                </button>
+              )}
+              {downloadBtn(inv, covered)}
+            </div>
+
+            {!inv.payment_link && !isPaid && (
+              <div style={{ marginTop: '8px' }}>
+                <div style={{ fontSize: '12px', color: '#6B6578' }}>Includes a ${fee.toFixed(2)} card processing fee.</div>
                 {payingId !== inv.id && payError ? (
-                  <div style={{ color: '#cf1322', fontSize: '13px', fontWeight: 600, marginTop: '6px' }}>{payError}</div>
+                  <div style={{ color: '#B42318', fontSize: '12px', marginTop: '4px' }}>{payError}</div>
                 ) : null}
               </div>
             )}
 
-            {/* Breakdown toggle */}
-            <div style={{ padding: '0 24px' }}>
+            <div style={{ marginTop: '6px' }}>
               <button
                 type="button"
                 onClick={() => setExpandedId(isExpanded ? null : inv.id)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  padding: '14px 0',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  color: 'var(--purple)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  width: '100%',
-                  borderBottom: isExpanded ? '1px solid var(--border)' : 'none',
-                }}
+                aria-expanded={isExpanded}
+                style={{ background: 'none', border: 'none', padding: '10px 0', minHeight: '44px', fontSize: '13px', fontWeight: 600, color: '#4A2080', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                <svg
-                  width="14" height="14" viewBox="0 0 24 24" fill="none"
-                  stroke="currentColor" strokeWidth="2.5"
-                  style={{ transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}
-                >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}>
                   <polyline points="6 9 12 15 18 9"/>
                 </svg>
-                {isExpanded ? 'Hide' : 'View'} breakdown ({covered.length} work orders)
+                {isExpanded ? 'Hide' : 'View'} breakdown ({covered.length} work order{covered.length !== 1 ? 's' : ''})
               </button>
-
               {isExpanded && (
-                <div style={{ paddingBottom: '16px' }}>
-                  {covered.map(orig => {
-                    const ticket = orig.ticket_id ? ticketMap.get(orig.ticket_id) : null
-                    return (
-                      <div
-                        key={orig.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '12px',
-                          padding: '10px 0',
-                          borderBottom: '1px solid var(--border)',
-                        }}
-                      >
-                        <div style={{
-                          width: '8px', height: '8px', borderRadius: '50%',
-                          background: 'var(--purple-mid)', flexShrink: 0,
-                        }}/>
-                        <div style={{ flex: 1 }}>
-                          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text)' }}>
-                            {ticket?.title || 'Work Order'}
-                          </div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                            {ticket?.unit_number ? `Unit ${ticket.unit_number} · ` : ''}
-                            Invoice {orig.invoice_number || '—'}
-                          </div>
-                        </div>
-                        <div style={{ fontWeight: 700, color: 'var(--purple)', fontSize: '14px' }}>
-                          ${Number(orig.total).toFixed(2)}
-                        </div>
-                      </div>
-                    )
-                  })}
-
-                  <div style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '14px 0 2px',
-                  }}>
-                    <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)' }}>Total Due</span>
-                    <span style={{
-                      fontFamily: 'DM Serif Display, serif',
-                      fontSize: '22px',
-                      color: 'var(--purple)',
-                    }}>
-                      ${Number(inv.total).toFixed(2)}
-                    </span>
+                <div>
+                  {coveredList(covered)}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0 0', borderTop: '1px solid #ECE9F1' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#1C1726' }}>Total due</span>
+                    <span style={{ fontSize: '15px', fontWeight: 600, color: '#1C1726', ...numStyle }}>{money(Number(inv.total))}</span>
                   </div>
                 </div>
               )}
