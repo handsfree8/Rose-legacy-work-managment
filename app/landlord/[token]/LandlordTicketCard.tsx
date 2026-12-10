@@ -159,11 +159,13 @@ export default function LandlordTicketCard({
     document.addEventListener('keydown', onKey)
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    document.body.classList.add('lp-drawer-open')
     closeRef.current?.focus()
     const row = rowRef.current
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = prevOverflow
+      document.body.classList.remove('lp-drawer-open')
       row?.focus()
     }
   }, [expanded])
@@ -501,6 +503,14 @@ export default function LandlordTicketCard({
         .lp-row:hover { background: #FAF9FB; }
         .lp-row:focus-visible { outline: 2px solid #4A2080; outline-offset: -2px; }
         .lp-drawer-overlay { position: fixed; inset: 0; z-index: 2000; background: rgba(28,23,38,.55); display: flex; justify-content: flex-end; }
+        /* Wide screens: push the page left so nothing hides behind the drawer. */
+        .lp-page { transition: padding-right .22s ease-out; }
+        @media (min-width: 1280px) {
+          body.lp-drawer-open .lp-page { padding-right: 640px; }
+          body.lp-drawer-open .lp-phone, body.lp-drawer-open .lp-portal { display: none; }
+          .lp-drawer-overlay { background: rgba(28,23,38,.16); }
+        }
+        @media (prefers-reduced-motion: reduce) { .lp-page { transition: none; } }
         .lp-drawer { width: 640px; max-width: 100vw; height: 100%; background: #fff; color: #3D3748; display: flex; flex-direction: column; box-shadow: -16px 0 48px rgba(20,12,36,.22); animation: lp-slide-in .22s ease-out; }
         .lp-drawer-handle { display: none; }
         .lp-drawer-head { padding: 24px 32px 22px; border-bottom: 1px solid #ECE9F1; display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }

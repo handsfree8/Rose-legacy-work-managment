@@ -268,7 +268,7 @@ export default async function LandlordPortalPage({ params }: LandlordPageProps) 
 
   return (
     <main
-      className={instrument.className}
+      className={`${instrument.className} lp-page`}
       style={{ background: '#F6F5F8', minHeight: '100vh', color: '#3D3748', fontVariantNumeric: 'tabular-nums' }}
     >
       <style>{`
