@@ -5,6 +5,8 @@ import ConsolidatedPaymentBanner from './ConsolidatedPaymentBanner'
 import SingleInvoicePaymentBanner from './SingleInvoicePaymentBanner'
 import LandlordActions from './LandlordActions'
 import StandaloneEstimateCard from './StandaloneEstimateCard'
+import ZelleTip from './ZelleTip'
+import { surcharge } from '@/lib/surcharge'
 
 import { supabaseAdmin as supabase } from '@/lib/supabase/admin'
 import LandlordMobileTabs from './LandlordMobileTabs'
@@ -207,6 +209,12 @@ export default async function LandlordPortalPage({ params }: LandlordPageProps) 
   ]
   const balanceDue = pendingInvoicesAll.reduce((sum, i) => sum + Number(i.total || 0), 0)
   const pendingCount = pendingInvoicesAll.length
+  // Card fees the landlord avoids by paying with Zelle (invoices paid by card here carry the surcharge).
+  const cardFeeSaved = Math.round(
+    pendingInvoicesAll
+      .filter(i => !i.payment_link)
+      .reduce((sum, i) => sum + surcharge(Number(i.total || 0)).fee, 0) * 100
+  ) / 100
   const paidDates = [
     ...paidHistoryItems.map(i => i.date),
     ...paidConsolidated.map(c => c.invoice_date as string | null),
@@ -532,6 +540,7 @@ export default async function LandlordPortalPage({ params }: LandlordPageProps) 
 
                   {hasAnyPending ? (
                     <>
+                      <ZelleTip feeSaved={cardFeeSaved} />
                       {(standaloneInvoices || []).filter(i => i.payment_status === 'pending' || i.payment_status === 'overdue').map(inv => (
                         <SingleInvoicePaymentBanner
                           key={inv.id}
