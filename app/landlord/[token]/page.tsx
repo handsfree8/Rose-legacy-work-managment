@@ -41,7 +41,9 @@ export default async function LandlordPortalPage({ params }: LandlordPageProps) 
 
   const { data: tickets } = await supabase
     .from('tickets')
-    .select('*')
+    // Only what the portal renders: never tenant contact details or call data,
+    // since everything selected here is serialized into the public page.
+    .select('id, title, status, unit_number, created_at, summary_en, recommended_action, work_performed')
     .eq('property_id', property.id)
     .order('created_at', { ascending: false })
 

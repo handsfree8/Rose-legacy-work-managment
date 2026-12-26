@@ -23,13 +23,24 @@ async function decideEstimate(formData: FormData, status: 'approved' | 'rejected
     throw new Error('Not authorized.')
   }
 
-  const { error } = await supabase
+  // Only a pending estimate can be decided. The status filter makes this atomic,
+  // so a double submit (two tabs, a resend) can't approve twice or create a
+  // duplicate work order.
+  const { data: decided, error } = await supabase
     .from('estimates')
     .update({ status, decided_at: new Date().toISOString() })
     .eq('id', estimateId)
+    .eq('status', 'pending')
+    .select('id')
 
   if (error) {
     throw new Error(error.message)
+  }
+
+  if (!decided || decided.length === 0) {
+    // Already approved or declined: nothing to do.
+    revalidatePath(`/landlord/${token}`)
+    return
   }
 
   if (status === 'approved') {
